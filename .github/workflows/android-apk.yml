@@ -1,0 +1,263 @@
+name: Android APK
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GODOT_VERSION: "4.7.2"
+  PYTHON_VERSION: "3.13"
+  ANDROID_PLATFORM: "36"
+  ANDROID_BUILD_TOOLS: "36.1.0"
+
+jobs:
+  quality:
+    name: Lint, tests & smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ci/requirements.txt
+
+      - name: Set up Godot
+        uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: false
+
+      - name: Install CI tooling
+        run: python -m pip install --disable-pip-version-check -r ci/requirements.txt
+
+      - name: Check CI tooling
+        run: |
+          python -m unittest discover -s ci/tests -t . -p "test_*.py" -v
+          ruff check ci
+          ruff format --check ci
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Lint GDScript
+        run: |
+          gdlint scripts tests
+          gdformat --check scripts tests
+
+      - name: Run headless smoke tests
+        run: bash ci/run_smoke.sh
+
+  android:
+    name: Build Android APK
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      apk_filename: ${{ steps.build_info.outputs.apk_filename }}
+      channel: ${{ steps.build_info.outputs.channel }}
+      is_release: ${{ steps.build_info.outputs.is_release }}
+      version_code: ${{ steps.build_info.outputs.version_code }}
+      version_name: ${{ steps.build_info.outputs.version_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Resolve build metadata
+        id: build_info
+        run: python ci/build_info.py --project project.godot >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools platforms;android-${{ env.ANDROID_PLATFORM }} build-tools;${{ env.ANDROID_BUILD_TOOLS }}"
+
+      - name: Set up Godot with export templates
+        uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
+
+      - name: Create CI debug keystore
+        run: |
+          set -euo pipefail
+          keytool -genkeypair \
+            -keystore "$RUNNER_TEMP/debug.keystore" \
+            -storetype PKCS12 \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configure Godot for Android exports
+        run: |
+          set -euo pipefail
+          python ci/configure_godot_android.py \
+            --android-sdk "$ANDROID_SDK_ROOT" \
+            --java-sdk "$JAVA_HOME" \
+            --debug-keystore "$RUNNER_TEMP/debug.keystore"
+
+      - name: Import project resources
+        run: godot --headless --path . --import
+
+      - name: Generate Android export preset
+        env:
+          VERSION_NAME: ${{ steps.build_info.outputs.version_name }}
+          VERSION_CODE: ${{ steps.build_info.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          python ci/generate_export_preset.py \
+            --template ci/export_presets/android.template.cfg \
+            --output export_presets.cfg \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE"
+
+      - name: Build debug APK
+        if: steps.build_info.outputs.is_release != 'true'
+        env:
+          APK_PATH: ${{ steps.build_info.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$APK_PATH")"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
+          godot --headless --path . --export-debug "Android" "$APK_PATH"
+          test -s "$APK_PATH"
+
+      - name: Build release APK
+        if: steps.build_info.outputs.is_release == 'true'
+        env:
+          APK_PATH: ${{ steps.build_info.outputs.apk_path }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Secret ANDROID_KEYSTORE_BASE64 is not configured}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Secret ANDROID_KEYSTORE_PASSWORD is not configured}"
+          : "${ANDROID_KEY_ALIAS:?Secret ANDROID_KEY_ALIAS is not configured}"
+          release_keystore="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$release_keystore"
+          chmod 600 "$release_keystore"
+          mkdir -p "$(dirname "$APK_PATH")"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$release_keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$ANDROID_KEY_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          godot --headless --path . --export-release "Android" "$APK_PATH"
+          test -s "$APK_PATH"
+
+      - name: Verify APK signature
+        env:
+          APK_PATH: ${{ steps.build_info.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          apksigner="${ANDROID_SDK_ROOT:?ANDROID_SDK_ROOT is not set}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+          "$apksigner" verify --verbose "$APK_PATH"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tactical-vs-android-${{ steps.build_info.outputs.channel }}
+          path: ${{ steps.build_info.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish release
+    needs: android
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tactical-vs-android-${{ needs.android.outputs.channel }}
+          path: dist
+
+      - name: Prepare release metadata
+        id: meta
+        env:
+          IS_RELEASE: ${{ needs.android.outputs.is_release }}
+          TAG_NAME: ${{ github.ref_name }}
+          VERSION_NAME: ${{ needs.android.outputs.version_name }}
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
+          APK_FILENAME: ${{ needs.android.outputs.apk_filename }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GODOT_VERSION: ${{ env.GODOT_VERSION }}
+        run: |
+          python ci/release_metadata.py \
+            --body-output "$RUNNER_TEMP/release_body.md" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.name }}
+          body_path: ${{ runner.temp }}/release_body.md
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
+          target_commitish: ${{ github.sha }}
+          files: dist/*.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true

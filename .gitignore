@@ -12,8 +12,17 @@ build/
 
 # Android signing material — never commit
 *.keystore
+*.keystore.b64
 *.jks
 export_presets.cfg
+
+# Python tooling (ci/)
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.venv/
+/gdtoolkit/
 
 # OS/editor noise
 .DS_Store

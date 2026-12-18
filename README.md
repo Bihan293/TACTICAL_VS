@@ -32,12 +32,27 @@ godot --headless --path . --script res://tests/phase0_smoke.gd
 
 Ожидаемый вывод: `PHASE0_SMOKE_OK`, код возврата `0`.
 
+## CI и Android APK
+
+GitHub Actions workflow `.github/workflows/android-apk.yml` выполняет проверки
+качества, собирает Android APK и публикует релизы:
+
+- PR в `main` и ручной запуск (`workflow_dispatch`) — artifact с debug APK;
+- push в `main` — debug APK и rolling pre-release `dev-build`;
+- push тега `vMAJOR.MINOR.PATCH` — подписанный release APK и GitHub Release.
+
+Сборка идёт на Godot 4.7.2, JDK 17 и Android SDK API 36; секреты подписи
+хранятся только в GitHub Secrets. Полное описание, локальные команды и
+требования к секретам — в `docs/CI_ANDROID.md`.
+
 ## Структура
 
 ```text
 TACTICAL_VS/
+├── .github/         # workflow GitHub Actions (Android APK)
 ├── assets/          # модели, текстуры, материалы, звук (1K, ETC2/ASTC)
-├── docs/            # архитектура и технические решения
+├── ci/              # CI-скрипты, шаблон export preset, unit-тесты
+├── docs/            # архитектура, CI и технические решения
 ├── resources/       # .tres/.res: оружие, ИИ, материалы
 ├── scenes/          # world, player, weapons, ai, effects, ui, dev
 ├── scripts/         # core, player, weapons, ai, effects, ui, dev
