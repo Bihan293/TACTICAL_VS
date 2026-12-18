@@ -1,0 +1,21 @@
+# Godot 4+ cache and import data
+.godot/
+.import/
+
+# Local builds and exports
+export/
+build/
+*.apk
+*.aab
+*.pck
+*.zip
+
+# Android signing material — never commit
+*.keystore
+*.jks
+export_presets.cfg
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.tmp
