@@ -1,16 +1,18 @@
 # CI и Android APK
 
 Единый workflow сборки — `.github/workflows/android-apk.yml`. Он объединяет
-проверки качества, сборку Android APK и публикацию GitHub Release. Локальный
-`FRONTLINE_Godot` и его workflow не используются и не изменяются.
+проверки качества, сборку Android APK и публикацию GitHub Release. Поведение
+публикации повторяет `FRONTLINE_Godot`: каждый push в `main` создаёт GitHub
+Release с APK, а тег `vX.Y.Z` — подписанный релиз. При этом workflow остаётся
+модульным, а локальный `FRONTLINE_Godot` не импортируется и не изменяется.
 
 ## 1. События и результат
 
 | Событие | Проверки | APK | GitHub Release |
 |---|---|---|---|
 | `pull_request` → `main` | да | debug, artifact `tactical-vs-android-debug` | нет |
-| `push` → `main` | да | debug, тот же artifact | rolling pre-release с тегом `dev-build` |
-| `push` тега `v*` | да | release, artifact `tactical-vs-android-release` | обычный релиз, `latest` |
+| `push` → `main` | да | debug, тот же artifact | релиз `v0.1.<GITHUB_RUN_NUMBER>` с `TACTICAL_VS.apk`, `latest` |
+| `push` тега `v*` | да | release, artifact `tactical-vs-android-release` | релиз `vX.Y.Z` с подписанным APK, `latest` |
 | `workflow_dispatch` | да | debug, artifact | нет |
 
 Jobs идут цепочкой `quality → android → publish`:
@@ -22,11 +24,12 @@ Jobs идут цепочкой `quality → android → publish`:
    `export_presets.cfg`, экспорт APK и проверка подписи через `apksigner verify`.
    Права токена: только `contents: read`; секреты релизной подписи доступны
    только шагу release-сборки.
-3. **publish** — скачивает готовый artifact, формирует метаданные и заметки
+3. **publish** — скачивает готовый artifact, валидирует метаданные и заметки
    релиза и создаёт/обновляет GitHub Release. Запускается только для `push` в
    `main` или тега `v*`. Права токена: `contents: write`, `actions: read`;
    секреты подписи сюда не передаются. Checkout нужен только для запуска
-   `ci/release_metadata.py`.
+   `ci/release_metadata.py`. Релиз из `main` содержит debug-подпись — это
+   установочная сборка для проверки на устройстве, как в `FRONTLINE_Godot`.
 
 `concurrency` отменяет устаревшие PR-запуски и сериализует запуски одной ветки
 или тега. Все GitHub Actions закреплены по полному SHA коммита с комментарием
@@ -39,17 +42,19 @@ Workflow отвечает только за оркестрацию; вся ло�
 
 | Файл | Ответственность |
 |---|---|
-| `ci/build_info.py` | версия, `versionCode`, канал, имя и путь APK |
+| `ci/build_info.py` | версия, `versionCode`, канал, тег/имя/флаги релиза, имя и путь APK |
 | `ci/export_presets/android.template.cfg` | шаблон Android export preset для Godot 4.7.2 |
 | `ci/generate_export_preset.py` | валидация значений и рендер `export_presets.cfg` |
 | `ci/configure_godot_android.py` | Android SDK, JDK и debug keystore в `EditorSettings` |
-| `ci/release_metadata.py` | тег, флаги и Markdown-заметки GitHub Release |
+| `ci/release_metadata.py` | валидация метаданных и Markdown-заметки GitHub Release |
 | `ci/run_smoke.sh` | headless smoke-проверка проекта локально и в CI |
 | `ci/tests/test_ci.py` | unit-тесты всех Python-модулей |
 
 Python-скрипты используют только стандартную библиотеку и не зависят друг от
-друга. Секреты не хранятся ни в одном файле репозитория и не покидают пределы
-шагов экспорта APK в job `android`.
+друга. Единственный источник тега, имени и флагов релиза — `ci/build_info.py`;
+`ci/release_metadata.py` только валидирует переданные outputs и рендерит
+заметки. Секреты не хранятся ни в одном файле репозитория и не покидают
+пределы шагов экспорта APK в job `android`.
 
 ## 3. Зафиксированный тулчейн
 
@@ -82,16 +87,19 @@ Python-скрипты используют только стандартную �
     запрещён. Код детерминирован и не зависит от номера запуска.
 - **Dev-сборка (PR, `main`, dispatch):**
   - `versionName` = `0.1.0-dev.<GITHUB_RUN_NUMBER>`;
-  - `versionCode` = `GITHUB_RUN_NUMBER`.
+  - `versionCode` = `GITHUB_RUN_NUMBER`;
+  - тег GitHub Release для push в `main` — `v0.1.<GITHUB_RUN_NUMBER>`
+    (схема `FRONTLINE_Godot`), например `v0.1.42`. Каждый push в `main`
+    получает отдельный тег; повторный запуск того же workflow run обновляет
+    тот же релиз.
 - Неверный тег (например `v1.2`, `v01.2.3` или `v1.2.3-beta`) валит шаг
   `Resolve build metadata` до сборки.
 
 Логика и тесты — `ci/build_info.py`, `ci/tests/test_ci.py`.
 
-| Канал | Имя APK |
-|---|---|
-| debug / dev | `TACTICAL_VS-dev-debug.apk` |
-| release | `TACTICAL_VS-<version>-release.apk` |
+| Канал | Имя APK | Путь |
+|---|---|---|
+| debug / dev, release | `TACTICAL_VS.apk` | `build/TACTICAL_VS.apk` |
 
 ## 5. Подпись APK
 
@@ -101,8 +109,9 @@ Python-скрипты используют только стандартную �
 `$RUNNER_TEMP`. Путь и стандартные `androiddebugkey` / `android` записываются
 в `EditorSettings`, а на шаге экспорта передаются через
 `GODOT_ANDROID_KEYSTORE_DEBUG_*`. В репозиторий и артефакты keystore не попадает.
-Debug-сборка подписана нестабильным ключом: обновить ею установленную
-release-версию нельзя (и наоборот) — сначала удалите старую версию.
+Debug-сборка (в том числе релиз из `main`) подписана нестабильным ключом:
+обновить ею установленную release-версию нельзя (и наоборот) — сначала
+удалите старую версию.
 
 ### Release
 
@@ -197,14 +206,14 @@ godot --headless --path . --import
 python3 ci/generate_export_preset.py \
   --version-name "0.1.0-local" --version-code 1
 
-mkdir -p build/android
+mkdir -p build
 GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$debug_keystore" \
 GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey \
 GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android \
-godot --headless --path . --export-debug "Android" build/android/TACTICAL_VS-dev-debug.apk
+godot --headless --path . --export-debug "Android" build/TACTICAL_VS.apk
 
 "$ANDROID_SDK_ROOT/build-tools/36.1.0/apksigner" verify --verbose \
-  build/android/TACTICAL_VS-dev-debug.apk
+  build/TACTICAL_VS.apk
 ```
 
 `ci/configure_godot_android.py` обновляет только ключи `export/android/*` в
@@ -217,15 +226,18 @@ godot --headless --path . --export-debug "Android" build/android/TACTICAL_VS-dev
 
 - **Artifact** Actions: `tactical-vs-android-debug` или
   `tactical-vs-android-release`, срок хранения 14 дней.
-- **Rolling dev pre-release:** каждый push в `main` обновляет pre-release с
-  тегом `dev-build` и ассетом `TACTICAL_VS-dev-debug.apk`; он помечен
-  `prerelease`, не становится `latest`. В заметках релиза — версия, коммит,
-  ссылка на запуск и Godot версия.
+- **Релиз из `main`:** каждый push в `main` создаёт или обновляет GitHub
+  Release `TACTICAL VS v0.1.<GITHUB_RUN_NUMBER>` с ассетом `TACTICAL_VS.apk`
+  (debug-подпись, `arm64-v8a`), `prerelease: false`, `make_latest: true` — как
+  в `FRONTLINE_Godot`. В заметках — версия, коммит, ссылка на запуск и версия
+  Godot. Это сборка для установки на устройство и тестирования, не для Google
+  Play.
 - **Versioned release:** push тега `vX.Y.Z` создаёт релиз
-  `TACTICAL VS vX.Y.Z` с подписанным `TACTICAL_VS-X.Y.Z-release.apk`,
-  `make_latest: true`. Повторный запуск на том же теге перезаписывает ассет.
-- Текст заметок и флаги релиза генерирует `ci/release_metadata.py` и
-  покрывает unit-тестами; workflow только передаёт ему outputs job `android`.
+  `TACTICAL VS vX.Y.Z` с подписанным `TACTICAL_VS.apk`, `make_latest: true`.
+  Повторный запуск на том же теге перезаписывает ассет.
+- Тег, имя и флаги релиза вычисляет `ci/build_info.py` (единый источник
+  истины); `ci/release_metadata.py` валидирует outputs job `android` и
+  рендерит Markdown-заметки. Оба модуля покрыты unit-тестами.
 - Публикация идёт через `GITHUB_TOKEN`, выданный job `publish`; отдельный PAT
   не нужен. Теги и релизы, созданные `GITHUB_TOKEN`, не запускают другие
   workflow (защита от рекурсии).
@@ -236,6 +248,10 @@ godot --headless --path . --export-debug "Android" build/android/TACTICAL_VS-dev
 - Используется prebuilt-шаблон без Gradle и Android-плагинов.
 - CI проверяет подпись APK, но не запускает инструментальные тесты на
   Android-устройстве/эмуляторе.
+- Релизы из `main` подписаны одноразовым debug-ключом и не предназначены для
+  Google Play; для публикации нужен тег `vX.Y.Z` и release keystore.
+- Схема `v0.1.<run>` может совпасть с будущим versioned-тегом с тем же patch;
+  не создавайте релизный тег, совпадающий с уже использованным dev-тегом.
 - Первая реальная сборка APK происходит в GitHub Actions; локально без
   JDK/Android SDK проверены только CI-скрипты, конфигурация preset и
   headless-проверки проекта.

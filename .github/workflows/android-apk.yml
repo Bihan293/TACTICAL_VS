@@ -83,6 +83,10 @@ jobs:
       apk_filename: ${{ steps.build_info.outputs.apk_filename }}
       channel: ${{ steps.build_info.outputs.channel }}
       is_release: ${{ steps.build_info.outputs.is_release }}
+      make_latest: ${{ steps.build_info.outputs.make_latest }}
+      prerelease: ${{ steps.build_info.outputs.prerelease }}
+      release_name: ${{ steps.build_info.outputs.release_name }}
+      release_tag: ${{ steps.build_info.outputs.release_tag }}
       version_code: ${{ steps.build_info.outputs.version_code }}
       version_name: ${{ steps.build_info.outputs.version_name }}
     steps:
@@ -237,7 +241,10 @@ jobs:
         id: meta
         env:
           IS_RELEASE: ${{ needs.android.outputs.is_release }}
-          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.android.outputs.release_tag }}
+          RELEASE_NAME: ${{ needs.android.outputs.release_name }}
+          PRERELEASE: ${{ needs.android.outputs.prerelease }}
+          MAKE_LATEST: ${{ needs.android.outputs.make_latest }}
           VERSION_NAME: ${{ needs.android.outputs.version_name }}
           VERSION_CODE: ${{ needs.android.outputs.version_code }}
           APK_FILENAME: ${{ needs.android.outputs.apk_filename }}

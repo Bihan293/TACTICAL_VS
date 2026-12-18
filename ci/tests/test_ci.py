@@ -45,8 +45,12 @@ class BuildInfoTests(unittest.TestCase):
         self.assertFalse(info.is_release)
         self.assertEqual(info.version_name, "0.1.0-dev.42")
         self.assertEqual(info.version_code, 42)
-        self.assertEqual(info.apk_filename, "TACTICAL_VS-dev-debug.apk")
-        self.assertEqual(info.apk_path, "build/android/TACTICAL_VS-dev-debug.apk")
+        self.assertEqual(info.apk_filename, "TACTICAL_VS.apk")
+        self.assertEqual(info.apk_path, "build/TACTICAL_VS.apk")
+        self.assertEqual(info.release_tag, "v0.1.42")
+        self.assertEqual(info.release_name, "TACTICAL VS v0.1.42")
+        self.assertFalse(info.prerelease)
+        self.assertTrue(info.make_latest)
 
     def test_release_build_metadata(self) -> None:
         info = build_info.resolve_build_info("0.1.0", "tag", "v1.2.3", 42)
@@ -54,8 +58,12 @@ class BuildInfoTests(unittest.TestCase):
         self.assertTrue(info.is_release)
         self.assertEqual(info.version_name, "1.2.3")
         self.assertEqual(info.version_code, 1_002_003)
-        self.assertEqual(info.apk_filename, "TACTICAL_VS-1.2.3-release.apk")
-        self.assertEqual(info.apk_path, "build/android/TACTICAL_VS-1.2.3-release.apk")
+        self.assertEqual(info.apk_filename, "TACTICAL_VS.apk")
+        self.assertEqual(info.apk_path, "build/TACTICAL_VS.apk")
+        self.assertEqual(info.release_tag, "v1.2.3")
+        self.assertEqual(info.release_name, "TACTICAL VS v1.2.3")
+        self.assertFalse(info.prerelease)
+        self.assertTrue(info.make_latest)
 
     def test_release_version_code_edges(self) -> None:
         self.assertEqual(build_info.release_version_code(0, 0, 1), 1)
@@ -67,6 +75,16 @@ class BuildInfoTests(unittest.TestCase):
             build_info.release_version_code(2000, 0, 0)
         with self.assertRaises(ValueError):
             build_info.release_version_code(0, 1000, 0)
+
+    def test_dev_release_tag(self) -> None:
+        self.assertEqual(build_info.dev_release_tag("0.1.0", 42), "v0.1.42")
+        self.assertEqual(build_info.dev_release_tag("0.1", 42), "v0.1.42")
+        for project_version in ("", "1", "v0.1.0", "01.2.0", "0.01.0"):
+            with self.subTest(project_version=project_version):
+                with self.assertRaises(ValueError):
+                    build_info.dev_release_tag(project_version, 1)
+        with self.assertRaises(ValueError):
+            build_info.dev_release_tag("0.1.0", 0)
 
     def test_invalid_release_tags_are_rejected(self) -> None:
         invalid_tags = (
@@ -91,8 +109,16 @@ class BuildInfoTests(unittest.TestCase):
     def test_github_outputs_use_lowercase_booleans(self) -> None:
         dev_info = build_info.resolve_build_info("0.1.0", "branch", "main", 5)
         release_info = build_info.resolve_build_info("0.1.0", "tag", "v0.2.0", 6)
-        self.assertEqual(dev_info.as_github_outputs()["is_release"], "false")
-        self.assertEqual(release_info.as_github_outputs()["is_release"], "true")
+        dev_outputs = dev_info.as_github_outputs()
+        release_outputs = release_info.as_github_outputs()
+        self.assertEqual(dev_outputs["is_release"], "false")
+        self.assertEqual(dev_outputs["release_tag"], "v0.1.5")
+        self.assertEqual(dev_outputs["prerelease"], "false")
+        self.assertEqual(dev_outputs["make_latest"], "true")
+        self.assertEqual(release_outputs["is_release"], "true")
+        self.assertEqual(release_outputs["release_tag"], "v0.2.0")
+        self.assertEqual(release_outputs["prerelease"], "false")
+        self.assertEqual(release_outputs["make_latest"], "true")
 
     def test_cli_prints_github_outputs(self) -> None:
         buffer = io.StringIO()
@@ -112,6 +138,7 @@ class BuildInfoTests(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertIn("channel=release", buffer.getvalue())
         self.assertIn("version_code=4002", buffer.getvalue())
+        self.assertIn("release_tag=v0.4.2", buffer.getvalue())
 
     def test_cli_rejects_bad_tag(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()):
@@ -143,6 +170,7 @@ class ExportPresetTests(unittest.TestCase):
             'Android="Android"',
             'name="Android"',
             'platform="Android"',
+            'export_path="build/TACTICAL_VS.apk"',
             "gradle_build/use_gradle_build=false",
             "gradle_build/export_format=0",
             "architectures/armeabi-v7a=false",
@@ -211,17 +239,34 @@ class ExportPresetTests(unittest.TestCase):
 
 
 class ReleaseMetadataTests(unittest.TestCase):
-    def _common_kwargs(self) -> dict[str, str]:
+    def _release_kwargs(self) -> dict[str, object]:
         return {
-            "tag_name": "v1.2.3",
+            "is_release": True,
+            "release_tag": "v1.2.3",
+            "release_name": "TACTICAL VS v1.2.3",
+            "prerelease": False,
+            "make_latest": True,
             "version_name": "1.2.3",
             "version_code": "1002003",
-            "apk_filename": "TACTICAL_VS-1.2.3-release.apk",
+            "apk_filename": "TACTICAL_VS.apk",
             "commit_sha": "abc123",
             "run_url": "https://github.com/example/game/actions/runs/77",
             "run_number": "77",
             "godot_version": "4.7.2",
         }
+
+    def _dev_kwargs(self) -> dict[str, object]:
+        kwargs = self._release_kwargs()
+        kwargs.update(
+            {
+                "is_release": False,
+                "release_tag": "v0.1.77",
+                "release_name": "TACTICAL VS v0.1.77",
+                "version_name": "0.1.0-dev.77",
+                "version_code": "77",
+            }
+        )
+        return kwargs
 
     def test_release_tag_regex_matches_build_info(self) -> None:
         self.assertEqual(
@@ -230,15 +275,13 @@ class ReleaseMetadataTests(unittest.TestCase):
         )
 
     def test_release_metadata(self) -> None:
-        metadata = release_metadata.build_release_metadata(
-            is_release=True, **self._common_kwargs()
-        )
+        metadata = release_metadata.build_release_metadata(**self._release_kwargs())
         self.assertEqual(metadata.tag, "v1.2.3")
         self.assertEqual(metadata.name, "TACTICAL VS v1.2.3")
         self.assertFalse(metadata.prerelease)
         self.assertTrue(metadata.make_latest)
         self.assertIn("## TACTICAL VS v1.2.3", metadata.body)
-        self.assertIn("**TACTICAL_VS-1.2.3-release.apk**", metadata.body)
+        self.assertIn("**TACTICAL_VS.apk**", metadata.body)
         self.assertIn("1.2.3 (version code 1002003)", metadata.body)
         self.assertIn("abc123", metadata.body)
         self.assertIn("Godot: 4.7.2", metadata.body)
@@ -249,35 +292,31 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertEqual(outputs["make_latest"], "true")
 
     def test_dev_metadata(self) -> None:
-        kwargs = self._common_kwargs()
-        kwargs.update(
-            {
-                "version_name": "0.1.0-dev.77",
-                "version_code": "77",
-                "apk_filename": "TACTICAL_VS-dev-debug.apk",
-            }
-        )
-        metadata = release_metadata.build_release_metadata(is_release=False, **kwargs)
-        self.assertEqual(metadata.tag, "dev-build")
-        self.assertEqual(metadata.name, "TACTICAL VS — dev build")
-        self.assertTrue(metadata.prerelease)
-        self.assertFalse(metadata.make_latest)
-        self.assertIn("## TACTICAL VS — dev build", metadata.body)
-        self.assertIn("**TACTICAL_VS-dev-debug.apk**", metadata.body)
+        metadata = release_metadata.build_release_metadata(**self._dev_kwargs())
+        self.assertEqual(metadata.tag, "v0.1.77")
+        self.assertEqual(metadata.name, "TACTICAL VS v0.1.77")
+        self.assertFalse(metadata.prerelease)
+        self.assertTrue(metadata.make_latest)
+        self.assertIn("## TACTICAL VS v0.1.77", metadata.body)
+        self.assertIn("**TACTICAL_VS.apk**", metadata.body)
         self.assertIn("0.1.0-dev.77 (version code 77)", metadata.body)
         self.assertIn(
             "#77 (https://github.com/example/game/actions/runs/77)",
             metadata.body,
         )
+        self.assertNotIn("rolling pre-release", metadata.body)
         outputs = metadata.as_github_outputs()
-        self.assertEqual(outputs["tag"], "dev-build")
-        self.assertEqual(outputs["prerelease"], "true")
-        self.assertEqual(outputs["make_latest"], "false")
+        self.assertEqual(outputs["tag"], "v0.1.77")
+        self.assertEqual(outputs["prerelease"], "false")
+        self.assertEqual(outputs["make_latest"], "true")
 
     def test_invalid_release_inputs_are_rejected(self) -> None:
         invalid_overrides = (
-            {"tag_name": "1.2.3"},
-            {"tag_name": "v1.2.3-beta"},
+            {"release_tag": ""},
+            {"release_tag": "1.2.3"},
+            {"release_tag": "v1.2.3-beta"},
+            {"release_tag": "v1.2.4"},
+            {"release_name": " "},
             {"version_name": " "},
             {"version_code": "0"},
             {"version_code": "abc"},
@@ -285,17 +324,17 @@ class ReleaseMetadataTests(unittest.TestCase):
             {"godot_version": ""},
         )
         for override in invalid_overrides:
-            kwargs = self._common_kwargs()
+            kwargs = self._release_kwargs()
             kwargs.update(override)
             with self.subTest(override=override), self.assertRaises(ValueError):
-                release_metadata.build_release_metadata(is_release=True, **kwargs)
+                release_metadata.build_release_metadata(**kwargs)
 
     def test_dev_requires_run_metadata(self) -> None:
         for field in ("run_url", "run_number"):
-            kwargs = self._common_kwargs()
+            kwargs = self._dev_kwargs()
             kwargs[field] = ""
             with self.subTest(field=field), self.assertRaises(ValueError):
-                release_metadata.build_release_metadata(is_release=False, **kwargs)
+                release_metadata.build_release_metadata(**kwargs)
 
     def test_cli_writes_body_and_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -306,12 +345,20 @@ class ReleaseMetadataTests(unittest.TestCase):
                     [
                         "--is-release",
                         "false",
+                        "--release-tag",
+                        "v0.1.88",
+                        "--release-name",
+                        "TACTICAL VS v0.1.88",
+                        "--prerelease",
+                        "false",
+                        "--make-latest",
+                        "true",
                         "--version-name",
                         "0.1.0-dev.88",
                         "--version-code",
                         "88",
                         "--apk-filename",
-                        "TACTICAL_VS-dev-debug.apk",
+                        "TACTICAL_VS.apk",
                         "--commit-sha",
                         "deadbeef",
                         "--run-url",
@@ -326,10 +373,10 @@ class ReleaseMetadataTests(unittest.TestCase):
                 )
             self.assertEqual(exit_code, 0)
             body = body_path.read_text(encoding="utf-8")
-        self.assertIn("## TACTICAL VS — dev build", body)
+        self.assertIn("## TACTICAL VS v0.1.88", body)
         self.assertIn("deadbeef", body)
-        self.assertIn("tag=dev-build", buffer.getvalue())
-        self.assertIn("prerelease=true", buffer.getvalue())
+        self.assertIn("tag=v0.1.88", buffer.getvalue())
+        self.assertIn("prerelease=false", buffer.getvalue())
 
     def test_cli_rejects_invalid_is_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -339,12 +386,20 @@ class ReleaseMetadataTests(unittest.TestCase):
                         [
                             "--is-release",
                             "yes",
+                            "--release-tag",
+                            "v1.2.3",
+                            "--release-name",
+                            "TACTICAL VS v1.2.3",
+                            "--prerelease",
+                            "false",
+                            "--make-latest",
+                            "true",
                             "--version-name",
-                            "1.0.0",
+                            "1.2.3",
                             "--version-code",
                             "1",
                             "--apk-filename",
-                            "app.apk",
+                            "TACTICAL_VS.apk",
                             "--commit-sha",
                             "deadbeef",
                             "--godot-version",

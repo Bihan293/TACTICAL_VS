@@ -1,7 +1,9 @@
-"""Prepare GitHub Release metadata and notes for the publish job.
+"""Render GitHub Release notes and validate metadata from the Android build.
 
-Consumes the outputs of the Android build job and emits outputs consumed by
-softprops/action-gh-release. Only the standard library is used.
+The Android job resolves the tag, display name and flags in build_info.py.
+This module validates those values, renders Markdown notes and exposes the
+same metadata as GITHUB_OUTPUT values for softprops/action-gh-release.
+Only the standard library is used.
 """
 
 from __future__ import annotations
@@ -13,7 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 RELEASE_TAG_RE = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
-DEV_RELEASE_TAG = "dev-build"
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,15 @@ def _parse_version_code(raw_value: str) -> int:
     return version_code
 
 
+def _parse_bool(name: str, raw_value: str) -> bool:
+    normalized = raw_value.strip().lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    raise ValueError(f"{name} must be 'true' or 'false', got {raw_value!r}")
+
+
 def _release_body(
     *,
     tag: str,
@@ -92,6 +102,7 @@ def _release_body(
 
 def _dev_body(
     *,
+    tag: str,
     version_name: str,
     version_code: int,
     apk_filename: str,
@@ -103,7 +114,7 @@ def _dev_body(
     return (
         "\n".join(
             [
-                "## TACTICAL VS — dev build",
+                f"## TACTICAL VS {tag}",
                 "",
                 "Автоматическая debug-сборка из ветки main. Не для публикации в "
                 "Google Play.",
@@ -120,7 +131,7 @@ def _dev_body(
                 f"- Коммит: {commit_sha}",
                 f"- Запуск: #{run_number} ({run_url})",
                 f"- Godot: {godot_version}",
-                f"- Канал: debug (rolling pre-release, тег {DEV_RELEASE_TAG})",
+                f"- Тег: {tag}",
             ]
         )
         + "\n"
@@ -130,7 +141,10 @@ def _dev_body(
 def build_release_metadata(
     *,
     is_release: bool,
-    tag_name: str,
+    release_tag: str,
+    release_name: str,
+    prerelease: bool,
+    make_latest: bool,
     version_name: str,
     version_code: str,
     apk_filename: str,
@@ -139,7 +153,13 @@ def build_release_metadata(
     run_number: str,
     godot_version: str,
 ) -> ReleaseMetadata:
-    """Build release tag, flags and Markdown notes for a release or dev build."""
+    """Validate build metadata and render notes for one GitHub Release."""
+    release_tag = _require("RELEASE_TAG", release_tag)
+    if RELEASE_TAG_RE.match(release_tag) is None:
+        raise ValueError(
+            f"release tag must match vMAJOR.MINOR.PATCH, got {release_tag!r}"
+        )
+    release_name = _require("RELEASE_NAME", release_name)
     apk_filename = _require("APK_FILENAME", apk_filename)
     version_name = _require("VERSION_NAME", version_name)
     parsed_version_code = _parse_version_code(version_code)
@@ -147,51 +167,48 @@ def build_release_metadata(
     godot_version = _require("GODOT_VERSION", godot_version)
 
     if is_release:
-        tag_name = _require("TAG_NAME", tag_name)
-        if RELEASE_TAG_RE.match(tag_name) is None:
+        if release_tag != f"v{version_name}":
             raise ValueError(
-                f"release tag must match vMAJOR.MINOR.PATCH, got {tag_name!r}"
+                f"release tag {release_tag!r} does not match version {version_name!r}"
             )
         body = _release_body(
-            tag=tag_name,
+            tag=release_tag,
             version_name=version_name,
             version_code=parsed_version_code,
             apk_filename=apk_filename,
             commit_sha=commit_sha,
             godot_version=godot_version,
         )
-        return ReleaseMetadata(
-            tag=tag_name,
-            name=f"TACTICAL VS {tag_name}",
-            body=body,
-            prerelease=False,
-            make_latest=True,
+    else:
+        run_url = _require("RUN_URL", run_url)
+        run_number = _require("RUN_NUMBER", run_number)
+        body = _dev_body(
+            tag=release_tag,
+            version_name=version_name,
+            version_code=parsed_version_code,
+            apk_filename=apk_filename,
+            commit_sha=commit_sha,
+            run_url=run_url,
+            run_number=run_number,
+            godot_version=godot_version,
         )
 
-    run_url = _require("RUN_URL", run_url)
-    run_number = _require("RUN_NUMBER", run_number)
-    body = _dev_body(
-        version_name=version_name,
-        version_code=parsed_version_code,
-        apk_filename=apk_filename,
-        commit_sha=commit_sha,
-        run_url=run_url,
-        run_number=run_number,
-        godot_version=godot_version,
-    )
     return ReleaseMetadata(
-        tag=DEV_RELEASE_TAG,
-        name="TACTICAL VS — dev build",
+        tag=release_tag,
+        name=release_name,
         body=body,
-        prerelease=True,
-        make_latest=False,
+        prerelease=prerelease,
+        make_latest=make_latest,
     )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--is-release", default=os.environ.get("IS_RELEASE", ""))
-    parser.add_argument("--tag-name", default=os.environ.get("TAG_NAME", ""))
+    parser.add_argument("--release-tag", default=os.environ.get("RELEASE_TAG", ""))
+    parser.add_argument("--release-name", default=os.environ.get("RELEASE_NAME", ""))
+    parser.add_argument("--prerelease", default=os.environ.get("PRERELEASE", ""))
+    parser.add_argument("--make-latest", default=os.environ.get("MAKE_LATEST", ""))
     parser.add_argument("--version-name", default=os.environ.get("VERSION_NAME", ""))
     parser.add_argument("--version-code", default=os.environ.get("VERSION_CODE", ""))
     parser.add_argument("--apk-filename", default=os.environ.get("APK_FILENAME", ""))
@@ -208,22 +225,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _parse_bool(raw_value: str) -> bool:
-    normalized = raw_value.strip().lower()
-    if normalized == "true":
-        return True
-    if normalized == "false":
-        return False
-    raise ValueError(f"IS_RELEASE must be 'true' or 'false', got {raw_value!r}")
-
-
 def main(argv: list[str] | None = None) -> int:
     error_parser = argparse.ArgumentParser(add_help=False)
     try:
         args = parse_args(argv)
         metadata = build_release_metadata(
-            is_release=_parse_bool(args.is_release),
-            tag_name=args.tag_name,
+            is_release=_parse_bool("IS_RELEASE", args.is_release),
+            release_tag=args.release_tag,
+            release_name=args.release_name,
+            prerelease=_parse_bool("PRERELEASE", args.prerelease),
+            make_latest=_parse_bool("MAKE_LATEST", args.make_latest),
             version_name=args.version_name,
             version_code=args.version_code,
             apk_filename=args.apk_filename,

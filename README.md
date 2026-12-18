@@ -38,7 +38,8 @@ GitHub Actions workflow `.github/workflows/android-apk.yml` выполняет �
 качества, собирает Android APK и публикует релизы:
 
 - PR в `main` и ручной запуск (`workflow_dispatch`) — artifact с debug APK;
-- push в `main` — debug APK и rolling pre-release `dev-build`;
+- push в `main` — debug APK и GitHub Release `v0.1.<номер запуска>` с
+  `TACTICAL_VS.apk` (как в `FRONTLINE_Godot`);
 - push тега `vMAJOR.MINOR.PATCH` — подписанный release APK и GitHub Release.
 
 Сборка идёт на Godot 4.7.2, JDK 17 и Android SDK API 36; секреты подписи
