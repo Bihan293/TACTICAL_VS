@@ -1,24 +1,34 @@
 class_name SurfaceMaterials
 extends RefCounted
 
-## Shared PBR material library combining the repo's 512x512 PNG environment
-## textures (fixed to real-world triplanar scale in meters per tile) with
-## seamless procedural textures. Potato Mode omits normal maps & heavy sheen.
+## Shared PBR material library for CHERNOVODSK VALLEY combining PNG environment
+## textures, procedural seamless relief textures and vertex-colored terrain/foliage
+## shaders. Potato Mode omits normal maps & heavy triplanar sampling for fast GPUs.
 
 var asphalt: StandardMaterial3D
 var concrete: StandardMaterial3D
 var concrete_dark: StandardMaterial3D
+var concrete_slab: StandardMaterial3D
 var brick: StandardMaterial3D
-var metal: StandardMaterial3D
-var metal_rust: StandardMaterial3D
+var plaster_cream: StandardMaterial3D
+var plaster_olive: StandardMaterial3D
+var roof_tile: StandardMaterial3D
+var roof_metal: StandardMaterial3D
+var floor_wood: StandardMaterial3D
 var sandbag: StandardMaterial3D
 var wood: StandardMaterial3D
 var dirt: StandardMaterial3D
 var grass_dry: StandardMaterial3D
+var terrain_vertex: StandardMaterial3D
+var foliage_vertex: StandardMaterial3D
+var grass_tuft: StandardMaterial3D
+var bush_leaf: StandardMaterial3D
 var hazard: StandardMaterial3D
 var glass_dark: StandardMaterial3D
 var tire_rubber: StandardMaterial3D
 var road_paint: StandardMaterial3D
+var metal: StandardMaterial3D
+var metal_rust: StandardMaterial3D
 var sector_neutral: StandardMaterial3D
 var sector_blue: StandardMaterial3D
 var sector_red: StandardMaterial3D
@@ -28,64 +38,114 @@ func _init(potato_mode: bool = false) -> void:
 	asphalt = _make_png_textured(
 		"res://assets/textures/environment/asphalt_albedo.png",
 		"res://assets/textures/environment/asphalt_normal.png",
-		Color(0.68, 0.67, 0.66),
-		0.94,
-		0.0,
-		Vector3(0.24, 0.24, 0.24),
+		Color(0.64, 0.64, 0.63),
 		0.95,
+		0.0,
+		Vector3(0.22, 0.22, 0.22),
+		0.85,
 		potato_mode
 	)
 	concrete = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
 		"res://assets/textures/environment/concrete_normal.png",
-		Color(0.84, 0.80, 0.72),
+		Color(0.82, 0.78, 0.70),
 		0.92,
 		0.0,
 		Vector3(0.28, 0.28, 0.28),
-		1.05,
+		0.95,
 		potato_mode
 	)
 	concrete_dark = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
 		"res://assets/textures/environment/concrete_normal.png",
-		Color(0.50, 0.48, 0.44),
+		Color(0.46, 0.45, 0.42),
 		0.95,
 		0.0,
-		Vector3(0.32, 0.32, 0.32),
-		1.15,
+		Vector3(0.30, 0.30, 0.30),
+		1.05,
+		potato_mode
+	)
+	concrete_slab = _make_png_textured(
+		"res://assets/textures/environment/concrete_albedo.png",
+		"res://assets/textures/environment/concrete_normal.png",
+		Color(0.68, 0.65, 0.59),
+		0.94,
+		0.0,
+		Vector3(0.25, 0.25, 0.25),
+		0.80,
 		potato_mode
 	)
 	metal = _make_png_textured(
 		"res://assets/textures/environment/metal_albedo.png",
 		"res://assets/textures/environment/metal_normal.png",
 		Color(0.56, 0.60, 0.62),
-		0.52 if not potato_mode else 0.78,
+		0.52 if not potato_mode else 0.80,
 		0.70 if not potato_mode else 0.15,
 		Vector3(0.45, 0.45, 0.45),
-		0.90,
+		0.85,
 		potato_mode
 	)
 	metal_rust = _make_png_textured(
 		"res://assets/textures/environment/metal_albedo.png",
 		"res://assets/textures/environment/metal_normal.png",
-		Color(0.50, 0.36, 0.26),
-		0.78,
-		0.38 if not potato_mode else 0.10,
-		Vector3(0.42, 0.42, 0.42),
-		1.0,
+		Color(0.48, 0.35, 0.25),
+		0.80,
+		0.36 if not potato_mode else 0.10,
+		Vector3(0.40, 0.40, 0.40),
+		0.95,
 		potato_mode
 	)
-	brick = _make_proc_textured(&"brick", Color.WHITE, 0.93, 0.0, 0.50, 1.2, potato_mode)
-	sandbag = _make_proc_textured(&"sandbag", Color.WHITE, 0.96, 0.0, 0.85, 1.05, potato_mode)
-	wood = _make_proc_textured(&"wood", Color.WHITE, 0.88, 0.0, 0.68, 1.0, potato_mode)
-	dirt = _make_proc_textured(&"dirt", Color(0.96, 0.91, 0.80), 0.97, 0.0, 0.28, 0.9, potato_mode)
-	grass_dry = _make_proc_textured(
-		&"dirt", Color(0.64, 0.68, 0.48), 0.98, 0.0, 0.22, 0.8, potato_mode
+	brick = _make_proc_textured(&"brick", Color.WHITE, 0.94, 0.0, 0.48, 1.1, potato_mode)
+	plaster_cream = _make_png_textured(
+		"res://assets/textures/environment/concrete_albedo.png",
+		"res://assets/textures/environment/concrete_normal.png",
+		Color(0.84, 0.79, 0.66),
+		0.95,
+		0.0,
+		Vector3(0.32, 0.32, 0.32),
+		0.55,
+		potato_mode
 	)
-	hazard = _make_proc_textured(&"hazard", Color.WHITE, 0.74, 0.06, 0.85, 0.55, potato_mode)
+	plaster_olive = _make_png_textured(
+		"res://assets/textures/environment/concrete_albedo.png",
+		"res://assets/textures/environment/concrete_normal.png",
+		Color(0.66, 0.68, 0.56),
+		0.95,
+		0.0,
+		Vector3(0.32, 0.32, 0.32),
+		0.55,
+		potato_mode
+	)
+	roof_tile = _make_proc_textured(
+		&"brick", Color(0.56, 0.30, 0.23), 0.90, 0.0, 0.62, 0.9, potato_mode
+	)
+	roof_metal = _make_png_textured(
+		"res://assets/textures/environment/metal_albedo.png",
+		"res://assets/textures/environment/metal_normal.png",
+		Color(0.34, 0.37, 0.38),
+		0.72,
+		0.42 if not potato_mode else 0.10,
+		Vector3(0.38, 0.38, 0.38),
+		0.65,
+		potato_mode
+	)
+	floor_wood = _make_proc_textured(
+		&"wood", Color(0.76, 0.64, 0.50), 0.90, 0.0, 0.52, 0.85, potato_mode
+	)
+	sandbag = _make_proc_textured(&"sandbag", Color.WHITE, 0.96, 0.0, 0.85, 1.0, potato_mode)
+	wood = _make_proc_textured(&"wood", Color.WHITE, 0.89, 0.0, 0.68, 0.95, potato_mode)
+	dirt = _make_proc_textured(&"dirt", Color(0.92, 0.84, 0.68), 0.98, 0.0, 0.22, 0.8, potato_mode)
+	grass_dry = _make_proc_textured(
+		&"dirt", Color(0.58, 0.64, 0.42), 0.98, 0.0, 0.18, 0.7, potato_mode
+	)
+	terrain_vertex = _make_terrain_mat(potato_mode)
+	foliage_vertex = _make_foliage_mat()
+	grass_tuft = _make_grass_tuft_mat()
+	bush_leaf = _make_solid(Color(0.24, 0.31, 0.17), 0.96, 0.0)
+	hazard = _make_proc_textured(&"hazard", Color.WHITE, 0.76, 0.05, 0.85, 0.55, potato_mode)
 	glass_dark = _make_solid(Color(0.10, 0.13, 0.16), 0.28, 0.25)
 	tire_rubber = _make_solid(Color(0.12, 0.12, 0.13), 0.95, 0.0)
-	road_paint = _make_solid(Color(0.78, 0.74, 0.56), 0.94, 0.0)
+	road_paint = _make_solid(Color(0.82, 0.78, 0.58), 0.94, 0.0)
 	sector_neutral = _make_solid(Color(0.74, 0.76, 0.78), 0.65, 0.0)
 	sector_blue = _make_solid(Color(0.20, 0.56, 0.96), 0.55, 0.0)
 	sector_blue.emission_enabled = true
@@ -103,6 +163,49 @@ func sector_material_for(owner: int) -> StandardMaterial3D:
 	if owner == Game.SectorOwner.RED:
 		return sector_red
 	return sector_neutral
+
+
+func _make_terrain_mat(potato_mode: bool) -> StandardMaterial3D:
+	var pair: Dictionary = ProceduralTextures.get_pair(&"dirt")
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1.0, 1.0, 1.0)
+	mat.roughness = 0.98
+	mat.metallic = 0.0
+	mat.albedo_texture = pair["albedo"] as Texture2D
+	mat.uv1_scale = Vector3(0.08, 0.08, 0.08)
+	mat.uv1_triplanar = not potato_mode
+	mat.uv1_world_triplanar = not potato_mode
+	mat.texture_filter = (
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		if potato_mode
+		else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	)
+	if not potato_mode:
+		mat.normal_enabled = true
+		mat.normal_texture = pair["normal"] as Texture2D
+		mat.normal_scale = 0.55
+	return mat
+
+
+func _make_foliage_mat() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.94
+	mat.metallic = 0.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+
+func _make_grass_tuft_mat() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_texture = ProceduralTextures.get_grass_tuft()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.45
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.95
+	mat.metallic = 0.0
+	return mat
 
 
 func _make_png_textured(

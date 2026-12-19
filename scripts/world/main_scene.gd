@@ -4,7 +4,7 @@ extends Node3D
 ## Composition root and app-flow state machine for TACTICAL VS (SECTOR VALLEY):
 ## MENU -> SETUP -> LOADING -> DEPLOY <-> LOADOUT (3D) -> PLAYING -> ENDED.
 
-const MIN_PLAYER_SPAWN_ENEMY_DIST: float = 26.0
+const MIN_PLAYER_SPAWN_ENEMY_DIST: float = 32.0
 
 var config: MatchConfig
 var smoke_registry: SmokeRegistry
@@ -186,7 +186,7 @@ func _ready() -> void:
 	_set_flow(Game.AppFlow.MENU)
 	print(
 		(
-			"[TACTICAL VS] READY | map=SECTOR_VALLEY size=%.0f glbs=%d proj_pool=%d"
+			"[TACTICAL VS] READY | map=CHERNOVODSK_VALLEY size=%.0f glbs=%d proj_pool=%d"
 			% [Game.WORLD_SIZE_M, AssetLibrary.ALL_MODELS.size(), projectile_pool.capacity()]
 		)
 	)
@@ -202,12 +202,12 @@ func _process(delta: float) -> void:
 			if battle_director.match_state == Game.MatchState.ACTIVE:
 				open_deploy_from_game()
 	if flow == Game.AppFlow.MENU or flow == Game.AppFlow.SETUP:
-		_menu_orbit_angle += delta * 0.11
-		var r: float = 58.0
+		_menu_orbit_angle += delta * 0.08
+		var r: float = 136.0
 		menu_camera.global_position = Vector3(
-			cos(_menu_orbit_angle) * r, 26.0, sin(_menu_orbit_angle) * r
+			cos(_menu_orbit_angle) * r, 58.0, sin(_menu_orbit_angle) * r
 		)
-		menu_camera.look_at(Vector3(0.0, 2.2, 0.0), Vector3.UP)
+		menu_camera.look_at(Vector3(0.0, 3.0, 0.0), Vector3.UP)
 
 
 func open_setup() -> void:
@@ -322,7 +322,7 @@ func _run_loading_sequence() -> void:
 	await get_tree().process_frame
 	AssetLibrary.preload_batch(AssetLibrary.ALL_MODELS)
 
-	loading_screen.set_progress(0.50, "Building SECTOR VALLEY (180x180m)...")
+	loading_screen.set_progress(0.50, "Building CHERNOVODSK VALLEY (480x480m)...")
 	await get_tree().process_frame
 	projectile_pool.release_all()
 	effects_pool.reset_effects()
@@ -356,16 +356,16 @@ func _build_cameras() -> void:
 	menu_camera = Camera3D.new()
 	menu_camera.name = "MenuCamera"
 	menu_camera.fov = 58.0
-	menu_camera.far = 360.0
+	menu_camera.far = 680.0
 	add_child(menu_camera)
 
 	map_camera = Camera3D.new()
 	map_camera.name = "DeployMapCamera"
 	map_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	map_camera.size = 188.0
-	map_camera.position = Vector3(0.0, 145.0, 0.0)
+	map_camera.size = 500.0
+	map_camera.position = Vector3(0.0, 260.0, 0.0)
 	map_camera.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	map_camera.far = 220.0
+	map_camera.far = 360.0
 	add_child(map_camera)
 
 

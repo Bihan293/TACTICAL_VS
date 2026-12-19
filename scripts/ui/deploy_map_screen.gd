@@ -154,9 +154,9 @@ func _draw_tactical_overlay() -> void:
 	)
 	if _font != null:
 		var title: String = (
-			"ТАКТИЧЕСКАЯ КАРТА  |  SECTOR VALLEY"
+			"ТАКТИЧЕСКАЯ КАРТА  |  CHERNOVODSK VALLEY"
 			if _is_tactical_overlay
-			else "ДЕПЛОЙ  |  SECTOR VALLEY (%s)" % _config.mode_name()
+			else "ДЕПЛОЙ  |  CHERNOVODSK VALLEY (%s)" % _config.mode_name()
 		)
 		_overlay.draw_string(
 			_font,
@@ -200,7 +200,20 @@ func _draw_tactical_overlay() -> void:
 		_overlay.draw_arc(hp, rad, 0.0, TAU, 24, col, 3.5 if sel else 2.2)
 		_draw_tag(hp + Vector2(0, 30), str(hq["label"]), col)
 
-	# Draw sectors A / B / C with live ownership status
+	# Draw vehicle motor-pool pads ([V]) ready for future spawnable vehicles
+	for vp_raw in _map_def.get("vehicle_pads", []) as Array:
+		var vp: Dictionary = vp_raw as Dictionary
+		var vpos: Vector2 = _map_camera.unproject_position(vp["pos"] as Vector3)
+		var vowner: int = int(vp["owner"])
+		var vcol: Color = Color(0.84, 0.86, 0.90, 0.82)
+		if vowner == Game.SectorOwner.BLUE:
+			vcol = Color(0.36, 0.78, 1.0, 0.92)
+		elif vowner == Game.SectorOwner.RED:
+			vcol = Color(0.96, 0.36, 0.32, 0.85)
+		_overlay.draw_rect(Rect2(vpos - Vector2(7, 7), Vector2(14, 14)), vcol, false, 1.8)
+		_draw_tag(vpos, "V", vcol)
+
+	# Draw sectors A - E with live ownership status
 	for item in _map_def.get("sectors", []) as Array:
 		var s: Dictionary = item as Dictionary
 		var sid: String = str(s["id"])

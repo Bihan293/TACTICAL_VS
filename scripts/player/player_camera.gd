@@ -44,7 +44,7 @@ func _ready() -> void:
 	camera.name = "FirstPersonCamera"
 	camera.fov = BASE_FOV
 	camera.near = 0.03
-	camera.far = 320.0
+	camera.far = 560.0
 	camera.cull_mask = (
 		Game.RENDER_WORLD
 		| Game.RENDER_CHARACTERS

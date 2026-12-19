@@ -63,7 +63,7 @@ func _build_ui() -> void:
 	box.add_child(title)
 
 	_map_lbl = Label.new()
-	_map_lbl.text = "SECTOR VALLEY  (180x180m)"
+	_map_lbl.text = "CHERNOVODSK VALLEY  (480x480m)"
 	_map_lbl.add_theme_font_size_override("font_size", 18)
 	_map_lbl.modulate = Color(0.96, 0.96, 0.92)
 	_map_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

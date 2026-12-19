@@ -40,7 +40,7 @@ func _run() -> void:
 	_check_spawn_system(world, game_node, failures)
 	_check_smoke_los_and_respawn(world, failures)
 	_check_loadout_and_potato_mode(world, failures)
-	_check_vfx_and_ux_upgrades(world, failures)
+	_check_vfx_and_ux_upgrades(world, game_node, failures)
 	_check_combat_and_restart(world, failures)
 	await process_frame
 
@@ -185,10 +185,10 @@ func _check_world_and_squad(world: Node, game_node: Node, failures: Array[String
 	var bot_dir: Node = world.get("bot_director") as Node
 	var proj_pool: Node = world.get("projectile_pool") as Node
 	var builder: Node = world.get("world_builder") as Node
-	if absf(float(game_node.get("WORLD_SIZE_M")) - 180.0) > 0.1:
-		failures.append("WORLD_SIZE_M expected 180.0")
-	if int(cover_reg.call("count")) < 16:
-		failures.append("too few cover points on Sector Valley")
+	if absf(float(game_node.get("WORLD_SIZE_M")) - 480.0) > 0.1:
+		failures.append("WORLD_SIZE_M expected 480.0")
+	if int(cover_reg.call("count")) < 28:
+		failures.append("too few cover points on Chernovodsk Valley")
 	if int(bot_dir.call("total_count")) != 8:
 		failures.append("expected 8 enemy bots by default")
 	var allies: Array = bot_dir.get("allies") as Array
@@ -277,11 +277,39 @@ func _check_loadout_and_potato_mode(world: Node, failures: Array[String]) -> voi
 	world.call("_apply_role_and_settings")
 
 
-func _check_vfx_and_ux_upgrades(world: Node, failures: Array[String]) -> void:
+func _check_vfx_and_ux_upgrades(world: Node, game_node: Node, failures: Array[String]) -> void:
 	var builder: Node = world.get("world_builder") as Node
-	for sid in ["A", "B", "C"]:
+	if builder.get_node_or_null("ValleyTerrain") == null:
+		failures.append("missing ValleyTerrain HeightMapShape3D body")
+	for mm_name in ["PineTrees", "BroadleafTrees", "GrassTufts", "Shrubs"]:
+		if builder.get_node_or_null(mm_name) == null:
+			failures.append("missing MultiMesh foliage node: %s" % mm_name)
+	for sid in ["A", "B", "C", "D", "E"]:
 		if builder.get_node_or_null("SectorRing_%s" % sid) == null:
 			failures.append("missing 3D sector capture ring SectorRing_%s" % sid)
+	var mdef: Dictionary = builder.get("current_map_def") as Dictionary
+	var pools: Dictionary = mdef.get("spawn_pools", {}) as Dictionary
+	if (pools.get("blue_hq", []) as Array).size() < 32:
+		failures.append("blue_hq spawn pool must hold >= 32 spots for 32v32")
+	if (pools.get("red_hq", []) as Array).size() < 32:
+		failures.append("red_hq spawn pool must hold >= 32 spots for 32v32")
+	if (mdef.get("vehicle_pads", []) as Array).size() < 4:
+		failures.append("expected >= 4 vehicle motor-pool pads")
+	# Verify B_HouseSW is genuinely enterable: doorway ray passes, front wall ray hits
+	var w3d: World3D = (world as Node3D).get_world_3d()
+	if w3d != null:
+		var sp: PhysicsDirectSpaceState3D = w3d.direct_space_state
+		var world_mask: int = int(game_node.get("MASK_WORLD_BLOCKERS"))
+		var door_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			Vector3(-20.0, 3.0, 11.2), Vector3(-20.0, 3.0, 16.0), world_mask
+		)
+		if not sp.intersect_ray(door_q).is_empty():
+			failures.append("B_HouseSW front doorway appears blocked by collider")
+		var wall_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			Vector3(-18.0, 3.0, 11.2), Vector3(-18.0, 3.0, 16.0), world_mask
+		)
+		if sp.intersect_ray(wall_q).is_empty():
+			failures.append("B_HouseSW solid front wall did not block raycast")
 
 	var fx: Node = world.get("effects_pool") as Node
 	if fx.get("_scorch_pool") == null:
@@ -294,8 +322,8 @@ func _check_vfx_and_ux_upgrades(world: Node, failures: Array[String]) -> void:
 		failures.append("get_reload_state missing keys")
 
 	var markers: Dictionary = world.call("_get_hud_markers_data") as Dictionary
-	if (markers["sectors"] as Array).size() != 3:
-		failures.append("expected 3 sector HUD markers")
+	if (markers["sectors"] as Array).size() != 5:
+		failures.append("expected 5 sector HUD markers")
 	if (markers["allies"] as Array).size() != 6:
 		failures.append("expected 6 ally HUD markers")
 

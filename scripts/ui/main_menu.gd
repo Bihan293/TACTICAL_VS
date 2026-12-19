@@ -83,7 +83,7 @@ func _build_hero() -> void:
 	box.add_child(set_btn)
 
 	var ver: Label = Label.new()
-	ver.text = "v0.3 SECTOR VALLEY"
+	ver.text = "v0.4 CHERNOVODSK 480m"
 	ver.add_theme_font_size_override("font_size", 12)
 	ver.modulate = Color(0.7, 0.72, 0.75, 0.7)
 	box.add_child(ver)

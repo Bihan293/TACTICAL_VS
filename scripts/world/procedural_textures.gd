@@ -82,6 +82,46 @@ static func get_blood_splat() -> ImageTexture:
 	return tex
 
 
+static func get_grass_tuft() -> ImageTexture:
+	var key: StringName = &"env_grass_tuft"
+	if _cache.has(key):
+		return _cache[key] as ImageTexture
+	var img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var blades: Array[Dictionary] = [
+		{"x0": 14.0, "h": 42.0, "w": 4.2, "lean": -6.0},
+		{"x0": 22.0, "h": 54.0, "w": 4.0, "lean": -3.0},
+		{"x0": 31.0, "h": 60.0, "w": 4.5, "lean": 1.5},
+		{"x0": 40.0, "h": 50.0, "w": 4.0, "lean": 4.5},
+		{"x0": 49.0, "h": 38.0, "w": 4.2, "lean": 7.0},
+		{"x0": 26.0, "h": 36.0, "w": 3.5, "lean": -5.0},
+		{"x0": 36.0, "h": 44.0, "w": 3.6, "lean": 3.0},
+	]
+	for b in blades:
+		var x0: float = float(b["x0"])
+		var bh: float = float(b["h"])
+		var bw: float = float(b["w"])
+		var lean: float = float(b["lean"])
+		for row in range(int(bh)):
+			var t: float = float(row) / bh
+			var y: int = 63 - row
+			var cx: float = x0 + lean * t * t
+			var half_w: float = maxf(0.5, bw * (1.0 - t * 0.92))
+			var shade: float = lerpf(0.52, 1.0, t)
+			var col: Color = Color(
+				0.34 * shade,
+				0.42 * shade + t * 0.04,
+				0.19 * shade,
+				1.0
+			)
+			for x in range(maxi(0, int(floor(cx - half_w))), mini(64, int(ceil(cx + half_w)))):
+				img.set_pixel(x, y, col)
+	img.generate_mipmaps()
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
 static func _build_pair(kind: StringName) -> Dictionary:
 	var height: PackedFloat32Array = PackedFloat32Array()
 	height.resize(TEX_SIZE * TEX_SIZE)

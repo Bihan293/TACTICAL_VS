@@ -44,7 +44,7 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 			sky_mat.ground_horizon_color = Color(0.46, 0.46, 0.46)
 			env.ambient_light_energy = 0.85
 			env.fog_light_color = Color(0.64, 0.66, 0.68)
-			env.fog_density = 0.0085
+			env.fog_density = 0.0040
 			env.tonemap_exposure = 1.02
 		MatchConfig.TimeOfDay.DUSK:
 			_sun.rotation_degrees = Vector3(-14.0, -56.0, 0.0)
@@ -55,7 +55,7 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 			sky_mat.ground_horizon_color = Color(0.24, 0.20, 0.18)
 			env.ambient_light_energy = 0.46
 			env.fog_light_color = Color(0.32, 0.24, 0.26)
-			env.fog_density = 0.0095
+			env.fog_density = 0.0042
 			env.tonemap_exposure = 1.12
 		_:
 			_sun.rotation_degrees = Vector3(-30.0, -44.0, 0.0)
@@ -66,13 +66,13 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 			sky_mat.ground_horizon_color = Color(0.52, 0.47, 0.40)
 			env.ambient_light_energy = 0.68
 			env.fog_light_color = Color(0.66, 0.62, 0.54)
-			env.fog_density = 0.0072
+			env.fog_density = 0.0032
 			env.tonemap_exposure = 1.05
 
 	var sky: Sky = Sky.new()
 	sky.sky_material = sky_mat
 	env.sky = sky
-	env.fog_sky_affect = 0.0 if potato else 0.38
+	env.fog_sky_affect = 0.0 if potato else 0.32
 	_world_env.environment = env
 
 	_sun.shadow_enabled = (
@@ -83,5 +83,5 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 		if quality != MatchConfig.Quality.HIGH
 		else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	)
-	var sdist: float = 85.0 if quality == MatchConfig.Quality.BALANCED else 140.0
+	var sdist: float = 105.0 if quality == MatchConfig.Quality.BALANCED else 185.0
 	_sun.directional_shadow_max_distance = sdist

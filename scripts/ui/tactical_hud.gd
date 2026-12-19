@@ -395,7 +395,7 @@ func _build_hud_cards() -> void:
 	_tickets_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tickets_label.text = "BLUE 300  |  RED 300"
 
-	_sector_label = _make_label(Vector2(0.5, 0.0), Vector2(-190, 54), Vector2(380, 18), 13)
+	_sector_label = _make_label(Vector2(0.5, 0.0), Vector2(-240, 54), Vector2(480, 18), 13)
 	_sector_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sector_label.modulate = Color(0.95, 0.80, 0.34)
 

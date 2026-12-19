@@ -178,6 +178,8 @@ func get_capsule_height() -> float:
 
 
 func _build_body() -> void:
+	floor_snap_length = 0.35
+	floor_max_angle = deg_to_rad(50.0)
 	_capsule = CapsuleShape3D.new()
 	_capsule.radius = 0.34
 	_capsule.height = STAND_CAPSULE_H
