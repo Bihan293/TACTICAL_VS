@@ -31,6 +31,8 @@ var _bob_offset: Vector3 = Vector3.ZERO
 var _flinch_pitch: float = 0.0
 var _land_dip: float = 0.0
 var _land_vel: float = 0.0
+var _fov_punch: float = 0.0
+var _death_blend: float = 0.0
 
 
 func _ready() -> void:
@@ -65,8 +67,25 @@ func apply_look(yaw_body: Node3D, look_delta: Vector2, ads_factor: float) -> voi
 
 
 func add_recoil(pitch_rad: float, yaw_rad: float) -> void:
-	_recoil_vel_p += pitch_rad * 15.0
-	_recoil_vel_y += yaw_rad * 15.0
+	_recoil_vel_p += pitch_rad * 18.0
+	_recoil_vel_y += yaw_rad * 18.0
+
+
+func add_shot_fov_punch(deg_amount: float) -> void:
+	_fov_punch = clampf(_fov_punch + deg_amount, -3.5, 1.5)
+
+
+func add_reload_nod(pitch_rad: float) -> void:
+	_recoil_vel_p += pitch_rad * 10.0
+
+
+func update_death_fall(delta: float) -> void:
+	_death_blend = minf(1.0, _death_blend + delta * 1.4)
+	var ease_t: float = 1.0 - pow(1.0 - _death_blend, 2.5)
+	_pivot.position = Vector3(0.0, lerpf(0.0, -1.25, ease_t), 0.0)
+	_pivot.rotation = Vector3(
+		lerpf(_pitch, deg_to_rad(24.0), ease_t), 0.0, lerpf(0.0, deg_to_rad(52.0), ease_t)
+	)
 
 
 func add_flinch(amount: float) -> void:
@@ -126,7 +145,8 @@ func update_rig(
 		if _shake_time <= 0.0:
 			_shake_strength = 0.0
 
-	camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 11.5, 0.0, 1.0))
+	_fov_punch = lerpf(_fov_punch, 0.0, clampf(delta * 15.0, 0.0, 1.0))
+	camera.fov = lerpf(camera.fov, target_fov + _fov_punch, clampf(delta * 12.0, 0.0, 1.0))
 	_pivot.position = Vector3(
 		_lean_current * LEAN_OFFSET_X + _bob_offset.x, _bob_offset.y + _land_dip, _bob_offset.z
 	)
@@ -150,6 +170,8 @@ func reset_angles() -> void:
 	_flinch_pitch = 0.0
 	_land_dip = 0.0
 	_land_vel = 0.0
+	_fov_punch = 0.0
+	_death_blend = 0.0
 	if _pivot != null:
 		_pivot.position = Vector3.ZERO
 		_pivot.rotation = Vector3.ZERO

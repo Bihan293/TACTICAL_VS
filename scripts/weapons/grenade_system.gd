@@ -145,7 +145,7 @@ func detonate_blast(pos: Vector3, radius: float, max_damage: float, source: Node
 func _detonate(pos: Vector3, is_smoke: bool) -> void:
 	if is_smoke:
 		if _effects != null:
-			_effects.spawn_tactical_smoke(pos, 5.2, 14.0)
+			_effects.spawn_tactical_smoke(pos, 5.6, 15.0)
 		EventBus.noise_emitted.emit(pos, 18.0, _player_ref)
 		return
 	detonate_blast(pos, FRAG_RADIUS, FRAG_DAMAGE, _player_ref)

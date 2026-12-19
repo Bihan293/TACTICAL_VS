@@ -51,7 +51,9 @@ var captures: int = 0
 var last_known_target: Vector3 = Vector3.ZERO
 var has_target_sight: bool = false
 var is_crouching_now: bool = false
+var is_prone_now: bool = false
 var last_killed_by_headshot: bool = false
+var unstuck_count: int = 0
 
 var _home_pos: Vector3 = Vector3.ZERO
 var _home_yaw: float = 0.0
@@ -77,9 +79,13 @@ var _fire_timer: float = 0.0
 var _tick_timer: float = 0.0
 var _life_clock: float = 0.0
 var _suppress_memory: float = 0.0
-var _stuck_timer: float = 0.0
+var _stuck_check_timer: float = 0.0
+var _stuck_anchor: Vector3 = Vector3.ZERO
+var _unstuck_timer: float = 0.0
+var _unstuck_dir: Vector3 = Vector3.ZERO
 var _stuck_side: float = 1.0
-var _last_pos: Vector3 = Vector3.ZERO
+var _evade_timer: float = 0.0
+var _evade_dir: Vector3 = Vector3.ZERO
 var _step_accum: float = 0.0
 var _recent_damagers: Dictionary = {}
 var _visual: SoldierVisual
@@ -119,17 +125,22 @@ func _physics_process(delta: float) -> void:
 			EventBus.footstep_emitted.emit(global_position, Game.SURFACE_SAND, false, intensity)
 	else:
 		_step_accum = 0.0
+	var want_prone: bool = suppression > 0.85 and _cover_id >= 0
 	var want_crouch: bool = (
-		(suppression > 0.42)
-		or (
-			_cover_id >= 0
-			and _cover_registry != null
-			and _cover_registry.point_is_low(_cover_id)
-			and _burst_left <= 0
+		not want_prone
+		and (
+			suppression > 0.42
+			or (
+				_cover_id >= 0
+				and _cover_registry != null
+				and _cover_registry.point_is_low(_cover_id)
+				and _burst_left <= 0
+			)
 		)
 	)
+	is_prone_now = want_prone
 	is_crouching_now = want_crouch
-	_visual.update_pose(delta, h_speed, want_crouch)
+	_visual.update_pose(delta, h_speed, want_crouch, want_prone)
 
 
 func configure_difficulty(dmg_scale: float, spread_scale: float, cast_shadow: bool) -> void:
@@ -204,6 +215,7 @@ func get_weapon_tag() -> String:
 func respawn_at(pos: Vector3, yaw: float = 0.0) -> void:
 	is_dead = false
 	is_crouching_now = false
+	is_prone_now = false
 	last_killed_by_headshot = false
 	dead_time = 0.0
 	hp = MAX_HP
@@ -216,9 +228,11 @@ func respawn_at(pos: Vector3, yaw: float = 0.0) -> void:
 	_burst_left = 0
 	_fire_timer = 0.0
 	_suppress_memory = 0.0
-	_stuck_timer = 0.0
+	_stuck_check_timer = 0.0
+	_unstuck_timer = 0.0
+	_evade_timer = 0.0
 	_step_accum = 0.0
-	_last_pos = pos
+	_stuck_anchor = pos
 	_recent_damagers.clear()
 	_move_goal = _objective_goal if _has_objective else pos
 	_steer_dir = Vector3.ZERO
@@ -263,8 +277,17 @@ func apply_damage(
 	if killer != null and is_instance_valid(killer):
 		_recent_damagers[killer.get_instance_id()] = {"node": killer, "t": _life_clock}
 		last_known_target = killer.global_position
+		_suppress_memory = 2.0
+		var away: Vector3 = (global_position - killer.global_position)
+		away.y = 0.0
+		if away.length_squared() > 0.01:
+			var side: Vector3 = away.normalized().cross(Vector3.UP)
+			_evade_dir = side * (1.0 if randf() > 0.5 else -1.0)
+			_evade_timer = 0.85
 		if state == State.PATROL:
-			state = State.SEEK_COVER
+			state = State.ENGAGE
+		if _burst_left <= 0:
+			_burst_left = 3
 	EventBus.actor_damaged.emit(self, amount, killer)
 	if hp <= 0.0:
 		_die(killer, hit_pos, is_headshot)
@@ -318,15 +341,18 @@ func _ai_tick() -> void:
 		if _has_objective:
 			_move_goal = _objective_goal
 			_steer_dir = _compute_avoidance_dir()
+			_update_stuck_recovery()
 		else:
 			_steer_dir = Vector3.ZERO
 		return
 
 	var dist: float = global_position.distance_to(_target_node.global_position)
-	has_target_sight = dist < 84.0 and _check_los_to(_target_node)
+	has_target_sight = dist < 86.0 and _check_los_to(_target_node)
 	if has_target_sight:
 		last_known_target = _target_node.global_position
 		_suppress_memory = 1.65
+		if _burst_left <= 0 and suppression < 0.82:
+			_burst_left = 5 if role == Role.AUTORIFLE else 3
 	else:
 		if prev_sight and _burst_left <= 0:
 			_burst_left = 2
@@ -408,8 +434,9 @@ func _select_best_target() -> Node3D:
 
 
 func _check_los_to(target: Node3D) -> bool:
-	var eye_from: Vector3 = global_position + Vector3(0.0, 1.48, 0.0)
-	var eye_to: Vector3 = target.global_position + Vector3(0.0, 1.25, 0.0)
+	var eye_h: float = 0.48 if is_prone_now else (0.98 if is_crouching_now else 1.44)
+	var eye_from: Vector3 = global_position + Vector3(0.0, eye_h, 0.0)
+	var eye_to: Vector3 = _get_aim_point(target)
 	if target.has_method("get_eye_position"):
 		eye_to = target.call("get_eye_position") as Vector3
 	if _smoke_registry != null and _smoke_registry.segment_blocked(eye_from, eye_to):
@@ -417,6 +444,9 @@ func _check_los_to(target: Node3D) -> bool:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		eye_from, eye_to, Game.MASK_WORLD_BLOCKERS
 	)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
@@ -431,29 +461,87 @@ func _compute_avoidance_dir() -> Vector3:
 		desired = (desired + sep * 0.65).normalized()
 	var origin: Vector3 = global_position + Vector3(0.0, 0.9, 0.0)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var angles: Array[float] = [0.0, 0.66, -0.66, 1.32, -1.32]
+	var self_rid: Array[RID] = [get_rid()]
+
+	# Subtle wall repulsion so bots glide past sandbags, vehicles & corners
+	var repulsion: Vector3 = Vector3.ZERO
+	for side_sgn in [-1.0, 1.0]:
+		var sdir: Vector3 = desired.rotated(Vector3.UP, float(side_sgn) * 1.45)
+		var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			origin, origin + sdir * 1.25, Game.MASK_WORLD_BLOCKERS
+		)
+		rq.collide_with_areas = false
+		rq.exclude = self_rid
+		var rhit: Dictionary = space.intersect_ray(rq)
+		if not rhit.is_empty():
+			var d: float = origin.distance_to(rhit["position"] as Vector3)
+			repulsion -= sdir * clampf(1.0 - d / 1.25, 0.0, 1.0)
+	desired = (desired + repulsion * 0.6).normalized()
+
+	var angles: Array[float] = [0.0, 0.61, -0.61, 1.25, -1.25]
 	if _stuck_side < 0.0:
-		angles = [0.0, -0.66, 0.66, -1.32, 1.32]
+		angles = [0.0, -0.61, 0.61, -1.25, 1.25]
 	for ang in angles:
 		var cand: Vector3 = desired.rotated(Vector3.UP, ang)
 		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			origin, origin + cand * 2.6, Game.MASK_WORLD_BLOCKERS
+			origin, origin + cand * 2.8, Game.MASK_WORLD_BLOCKERS
 		)
+		q.collide_with_areas = false
+		q.exclude = self_rid
 		if space.intersect_ray(q).is_empty():
 			return cand
 	return desired.rotated(Vector3.UP, PI * 0.5 * _stuck_side)
 
 
 func _update_stuck_recovery() -> void:
-	var moved: float = global_position.distance_to(_last_pos)
-	_last_pos = global_position
-	if _steer_dir.length_squared() > 0.2 and state != State.RELOAD and moved < 0.14:
-		_stuck_timer += Game.AI_TICK_INTERVAL
-		if _stuck_timer >= 0.8:
-			_stuck_timer = 0.0
-			_stuck_side = -_stuck_side
-	else:
-		_stuck_timer = 0.0
+	if _unstuck_timer > 0.0 or state == State.RELOAD:
+		return
+	var dist_to_goal: float = global_position.distance_to(_move_goal)
+	if dist_to_goal < 1.5 or (has_target_sight and _burst_left > 0):
+		_stuck_check_timer = 0.0
+		_stuck_anchor = global_position
+		return
+	_stuck_check_timer += Game.AI_TICK_INTERVAL
+	if _stuck_check_timer < 0.9:
+		return
+	var moved: float = global_position.distance_to(_stuck_anchor)
+	_stuck_check_timer = 0.0
+	_stuck_anchor = global_position
+	if moved < 0.40:
+		_trigger_unstuck()
+
+
+func _trigger_unstuck() -> void:
+	unstuck_count += 1
+	_stuck_side = -_stuck_side
+	var origin: Vector3 = global_position + Vector3(0.0, 0.9, 0.0)
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.01:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+	var left_v: Vector3 = fwd.rotated(Vector3.UP, PI * 0.5)
+	var right_v: Vector3 = -left_v
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var q_l: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		origin, origin + left_v * 3.5, Game.MASK_WORLD_BLOCKERS
+	)
+	var q_r: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		origin, origin + right_v * 3.5, Game.MASK_WORLD_BLOCKERS
+	)
+	q_l.collide_with_areas = false
+	q_r.collide_with_areas = false
+	q_l.exclude = [get_rid()]
+	q_r.exclude = [get_rid()]
+	var open_l: bool = space.intersect_ray(q_l).is_empty()
+	var open_r: bool = space.intersect_ray(q_r).is_empty()
+	var strafe: Vector3 = left_v if open_l else (right_v if open_r else left_v * _stuck_side)
+	_unstuck_dir = (-fwd * 0.55 + strafe * 0.85).normalized()
+	_unstuck_timer = 1.15
+	if is_on_floor():
+		velocity.y = 4.6
+	if _has_objective:
+		_move_goal = _objective_goal + strafe * 4.5
 
 
 func _pick_cover() -> void:
@@ -486,6 +574,19 @@ func _update_reload_and_fire(delta: float) -> void:
 		return
 	if _target_node == null and not can_suppress:
 		return
+	# Human-like aim check: fire once facing reasonably toward the target (~28 deg)
+	var aim_pos: Vector3 = (
+		_get_aim_point(_target_node)
+		if has_target_sight and _target_node != null and is_instance_valid(_target_node)
+		else last_known_target
+	)
+	var to_t: Vector3 = aim_pos - global_position
+	to_t.y = 0.0
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if to_t.length_squared() > 0.05 and fwd.length_squared() > 0.01:
+		if fwd.normalized().dot(to_t.normalized()) < 0.88:
+			return
 	_burst_left -= 1
 	_ammo -= 1
 	_fire_timer = 0.14 if role == Role.AUTORIFLE else 0.19
@@ -542,9 +643,17 @@ func _fire_at_target() -> void:
 
 
 func _move_toward_goal(delta: float) -> void:
-	if _steer_dir.length_squared() > 0.05 and state != State.RELOAD:
-		velocity.x = lerpf(velocity.x, _steer_dir.x * MOVE_SPEED, clampf(delta * 7.0, 0.0, 1.0))
-		velocity.z = lerpf(velocity.z, _steer_dir.z * MOVE_SPEED, clampf(delta * 7.0, 0.0, 1.0))
+	var move_dir: Vector3 = _steer_dir
+	if _unstuck_timer > 0.0:
+		_unstuck_timer = maxf(0.0, _unstuck_timer - delta)
+		move_dir = _unstuck_dir
+	elif _evade_timer > 0.0:
+		_evade_timer = maxf(0.0, _evade_timer - delta)
+		move_dir = (move_dir + _evade_dir * 0.85).normalized()
+
+	if move_dir.length_squared() > 0.05 and state != State.RELOAD:
+		velocity.x = lerpf(velocity.x, move_dir.x * MOVE_SPEED, clampf(delta * 7.5, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, move_dir.z * MOVE_SPEED, clampf(delta * 7.5, 0.0, 1.0))
 	else:
 		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
@@ -552,12 +661,14 @@ func _move_toward_goal(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
 
-	var look_pt: Vector3 = last_known_target if has_target_sight else _move_goal
+	var watch_threat: bool = has_target_sight or _suppress_memory > 0.4
+	var look_pt: Vector3 = last_known_target if watch_threat else _move_goal
 	look_pt.y = global_position.y
 	if global_position.distance_squared_to(look_pt) > 0.25:
 		var desired_dir: Vector3 = (look_pt - global_position).normalized()
 		var target_yaw: float = atan2(-desired_dir.x, -desired_dir.z)
-		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 8.0, 0.0, 1.0))
+		var turn_spd: float = 9.0 if has_target_sight else 7.0
+		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * turn_spd, 0.0, 1.0))
 
 
 func _die(killer: Node3D, _hit_pos: Vector3, is_headshot: bool) -> void:

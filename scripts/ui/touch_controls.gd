@@ -1,10 +1,10 @@
 class_name TouchControls
 extends Control
 
-## Custom-drawn multi-touch tactical FPS controls: safe-area clamped, one-thumb
-## auto-sprint joystick (>85% forward push + optional LOCK toggle), two clear
-## stance buttons (Up: Prone->Crouch->Stand->Jump, Down: Stand->Crouch->Prone),
-## plus compact TAB scoreboard and KIT loadout buttons with zero overlap.
+## Custom-drawn multi-touch tactical FPS controls: safe-area clamped, strict
+## one-thumb auto-sprint zone (93% forward, +-20 deg cone, 0.15s hold),
+## two clear stance buttons (UP / DN), compact MAP & TAB triggers.
+## Loadout (KIT) is intentionally excluded from live combat HUD.
 
 const JOY_RADIUS: float = 76.0
 const FIRE_RADIUS: float = 64.0
@@ -28,7 +28,6 @@ const LABELS: Dictionary = {
 	"mode": "MODE",
 	"map": "MAP",
 	"tab": "TAB",
-	"kit": "KIT",
 }
 
 var _input_hub: PlayerInput
@@ -61,17 +60,17 @@ func _draw() -> void:
 	var joy_rest: Vector2 = _layout.get("joy", Vector2(120.0, 580.0)) as Vector2
 	var joy_center: Vector2 = _joy_origin if _joy_touch >= 0 else joy_rest
 	var joy_knob: Vector2 = joy_center + Vector2(_joy_value.x, -_joy_value.y) * joy_r * 0.72
-	var sprint_lit: bool = (
-		_joy_value.y > PlayerInput.AUTO_SPRINT_THRESHOLD
-		or (_input_hub != null and _input_hub.sprint_lock_active)
+	var sprint_lit: bool = _input_hub != null and (
+		_input_hub.auto_sprinting or _input_hub.sprint_lock_active
 	)
 	draw_circle(joy_center, joy_r, Color(0.06, 0.08, 0.10, 0.34))
 	draw_arc(joy_center, joy_r, 0.0, TAU, 36, Color(0.92, 0.94, 0.90, 0.42), 2.5)
-	# Auto-sprint forward threshold arc (85%+)
+	# Narrow +-20 deg auto-sprint cone arc at 93% push
+	var cone: float = deg_to_rad(20.0)
 	var spr_col: Color = (
-		Color(1.0, 0.78, 0.24, 0.92) if sprint_lit else Color(0.68, 0.86, 0.72, 0.42)
+		Color(1.0, 0.78, 0.24, 0.95) if sprint_lit else Color(0.68, 0.86, 0.72, 0.46)
 	)
-	draw_arc(joy_center, joy_r * 0.85, -PI * 0.72, -PI * 0.28, 16, spr_col, 3.0)
+	draw_arc(joy_center, joy_r * 0.93, -PI * 0.5 - cone, -PI * 0.5 + cone, 12, spr_col, 3.5)
 	var knob_a: float = 0.50 if _joy_touch >= 0 else 0.28
 	var knob_col: Color = (
 		Color(1.0, 0.84, 0.32, knob_a) if sprint_lit else Color(0.95, 0.96, 0.92, knob_a)
@@ -170,7 +169,6 @@ func compute_layout(view_size: Vector2, safe: Rect2) -> Dictionary:
 		"lean_r": Vector2(left + 118.0 * s, bottom - 292.0 * s),
 		"map": Vector2(left + 44.0 * s, bottom - 366.0 * s),
 		"tab": Vector2(left + 118.0 * s, bottom - 366.0 * s),
-		"kit": Vector2(left + 44.0 * s, bottom - 440.0 * s),
 		"fire": Vector2(right - FIRE_RADIUS * s - 14.0, bottom - FIRE_RADIUS * s - 18.0),
 		"ads": Vector2(right - 208.0 * s, bottom - 68.0 * s),
 		"reload": Vector2(right - 66.0 * s, bottom - 202.0 * s),
@@ -331,8 +329,6 @@ func _on_button_down(id: String) -> void:
 			_input_hub.trigger_map()
 		"tab":
 			_input_hub.trigger_tab()
-		"kit":
-			_input_hub.trigger_loadout()
 
 
 func _on_button_up(id: String) -> void:

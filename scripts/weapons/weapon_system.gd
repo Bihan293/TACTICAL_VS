@@ -101,7 +101,8 @@ func tick_weapon(delta: float, input: PlayerInput, player: PlayerController) -> 
 		player.speed_ratio,
 		input.look_delta,
 		player.wall_pullback,
-		input.lean_axis
+		input.lean_axis,
+		int(player.stance)
 	)
 
 
@@ -246,6 +247,7 @@ func _try_fire(player: PlayerController) -> void:
 		data.recoil_pitch * recoil_scale,
 		randf_range(-data.recoil_yaw, data.recoil_yaw) * recoil_scale
 	)
+	player.camera_rig.add_shot_fov_punch(-1.15 if not data.is_pistol else -0.65)
 	viewmodel.trigger_shot_kick()
 	_bloom = minf(0.045, _bloom + 0.008)
 
@@ -269,12 +271,18 @@ func _tick_reload(delta: float) -> void:
 	var data: WeaponData = _weapons[_current_index]
 	_reload_timer -= delta
 	var ratio: float = 1.0 - _reload_timer / maxf(data.reload_time, 0.1)
-	if _reload_stage == 0 and ratio >= 0.45:
+	if _reload_stage == 0 and ratio >= 0.38:
 		_reload_stage = 1
 		EventBus.reload_stage_sound.emit(&"mag_in")
-	elif _reload_stage == 1 and ratio >= 0.78:
+		var p1: PlayerController = get_parent() as PlayerController
+		if p1 != null and p1.camera_rig != null:
+			p1.camera_rig.add_reload_nod(-0.016)
+	elif _reload_stage == 1 and ratio >= 0.72:
 		_reload_stage = 2
 		EventBus.reload_stage_sound.emit(&"bolt")
+		var p2: PlayerController = get_parent() as PlayerController
+		if p2 != null and p2.camera_rig != null:
+			p2.camera_rig.add_reload_nod(0.022)
 
 	if _reload_timer <= 0.0:
 		var need: int = data.mag_size - _mag_ammo[_current_index]

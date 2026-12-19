@@ -19,8 +19,12 @@ var _model_root: Node3D
 var _left_arm: Node3D
 var _mats: Dictionary = {}
 var _sway_pos: Vector2 = Vector2.ZERO
+var _sway_vel: Vector2 = Vector2.ZERO
 var _kick_z: float = 0.0
 var _kick_pitch: float = 0.0
+var _kick_roll: float = 0.0
+var _land_y: float = 0.0
+var _land_vy: float = 0.0
 var _walk_time: float = 0.0
 var _breath_time: float = 0.0
 var _lean_cant: float = 0.0
@@ -90,8 +94,13 @@ func rebuild_for_weapon(data: WeaponData) -> void:
 
 
 func trigger_shot_kick() -> void:
-	_kick_z = 0.052 if not _is_pistol else 0.044
-	_kick_pitch = 0.072 if not _is_pistol else 0.105
+	_kick_z = 0.068 if not _is_pistol else 0.052
+	_kick_pitch = 0.095 if not _is_pistol else 0.125
+	_kick_roll = randf_range(-0.045, 0.045)
+
+
+func add_landing_kick(impact_speed: float) -> void:
+	_land_vy -= clampf(impact_speed * 0.18, 0.15, 0.95)
 
 
 func set_reload_state(active: bool, progress: float) -> void:
@@ -106,33 +115,51 @@ func update_motion(
 	speed_ratio: float,
 	look_delta: Vector2,
 	wall_pullback: float = 0.0,
-	lean_axis: float = 0.0
+	lean_axis: float = 0.0,
+	stance_idx: int = 0
 ) -> void:
-	_kick_z = lerpf(_kick_z, 0.0, clampf(delta * 17.0, 0.0, 1.0))
-	_kick_pitch = lerpf(_kick_pitch, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+	_kick_z = lerpf(_kick_z, 0.0, clampf(delta * 15.0, 0.0, 1.0))
+	_kick_pitch = lerpf(_kick_pitch, 0.0, clampf(delta * 13.0, 0.0, 1.0))
+	_kick_roll = lerpf(_kick_roll, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 	_draw_timer = maxf(0.0, _draw_timer - delta)
-	_breath_time += delta * 1.4
+	_breath_time += delta * (1.25 if stance_idx == 2 else 1.45)
 	_lean_cant = lerpf(_lean_cant, lean_axis, clampf(delta * 11.0, 0.0, 1.0))
 
+	# Bodycam spring-damper inertia & lag behind camera rotation
 	var target_sway: Vector2 = Vector2(
-		clampf(-look_delta.x * 0.40, -0.022, 0.022), clampf(look_delta.y * 0.40, -0.022, 0.022)
+		clampf(-look_delta.x * 0.62, -0.042, 0.042), clampf(look_delta.y * 0.62, -0.036, 0.036)
 	)
-	_sway_pos = _sway_pos.lerp(target_sway, clampf(delta * 11.0, 0.0, 1.0))
+	_sway_vel += ((target_sway - _sway_pos) * 140.0 - _sway_vel * 16.0) * delta
+	_sway_pos += _sway_vel * delta
+	_land_vy += (-_land_y * 78.0 - _land_vy * 11.0) * delta
+	_land_y = clampf(_land_y + _land_vy * delta, -0.10, 0.04)
 
-	_walk_time += delta * (6.6 + speed_ratio * 6.0)
-	var bob_amp: float = lerpf(0.012, 0.0014, ads_factor) * speed_ratio
+	var stride_rate: float = 1.0
+	if sprinting:
+		stride_rate = 1.28
+	elif stance_idx == 1:
+		stride_rate = 0.72
+	elif stance_idx == 2:
+		stride_rate = 0.48
+	_walk_time += delta * (6.2 + speed_ratio * 6.5) * stride_rate
+	var bob_amp: float = lerpf(0.017 if sprinting else 0.012, 0.0016, ads_factor) * speed_ratio
 	var bob_x: float = cos(_walk_time * 0.5) * bob_amp
-	var bob_y: float = absf(sin(_walk_time * 0.5)) * bob_amp * 1.2
-	var breath_x: float = sin(_breath_time) * lerpf(0.0018, 0.0005, ads_factor)
-	var breath_y: float = cos(_breath_time * 2.0) * lerpf(0.0015, 0.0004, ads_factor)
+	var bob_y: float = absf(sin(_walk_time * 0.5)) * bob_amp * 1.25
+	var breath_scale: float = 0.45 if stance_idx == 2 else 1.0
+	var breath_x: float = sin(_breath_time) * lerpf(0.0024, 0.0006, ads_factor) * breath_scale
+	var breath_y: float = cos(_breath_time * 2.0) * lerpf(0.0020, 0.0005, ads_factor) * breath_scale
 
 	var hip_pos: Vector3 = HIP_POS_PISTOL if _is_pistol else HIP_POS_RIFLE
+	if stance_idx == 2:
+		hip_pos += Vector3(-0.02, 0.025, 0.02)
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, ads_factor)
-	base_pos.x += _lean_cant * lerpf(0.025, 0.008, ads_factor)
-	var base_rot: Vector3 = Vector3(0.0, 0.0, -_lean_cant * deg_to_rad(10.5))
+	base_pos.x += _lean_cant * lerpf(0.028, 0.008, ads_factor)
+	var base_rot: Vector3 = Vector3(
+		0.0, 0.0, -_lean_cant * deg_to_rad(12.0) - _sway_pos.x * 2.2
+	)
 	if sprinting and not _is_reloading:
-		base_pos = base_pos.lerp(SPRINT_POS, 0.88)
-		base_rot = Vector3(deg_to_rad(-16.0), deg_to_rad(30.0), deg_to_rad(-10.0))
+		base_pos = base_pos.lerp(SPRINT_POS, 0.90)
+		base_rot = Vector3(deg_to_rad(-19.0), deg_to_rad(34.0), deg_to_rad(-14.0))
 
 	if wall_pullback > 0.02:
 		base_pos += Vector3(0.0, -0.10 * wall_pullback, 0.16 * wall_pullback)
@@ -140,10 +167,14 @@ func update_motion(
 
 	var reload_dip: float = 0.0
 	var reload_roll: float = 0.0
+	var reload_pitch: float = 0.0
+	var reload_z: float = 0.0
 	if _is_reloading:
-		var arch: float = sin(_reload_progress * PI)
-		reload_dip = -0.12 * arch
-		reload_roll = deg_to_rad(28.0) * arch
+		var rp: Dictionary = _compute_reload_pose(_reload_progress)
+		reload_dip = float(rp["dip"])
+		reload_roll = float(rp["roll"])
+		reload_pitch = float(rp["pitch"])
+		reload_z = float(rp["z"])
 		_animate_left_arm()
 	elif _left_arm != null:
 		_left_arm.position = Vector3.ZERO
@@ -153,13 +184,46 @@ func update_motion(
 		base_pos
 		+ Vector3(
 			_sway_pos.x + bob_x + breath_x,
-			_sway_pos.y - bob_y + breath_y + reload_dip + draw_dip,
-			_kick_z
+			_sway_pos.y - bob_y + breath_y + _land_y + reload_dip + draw_dip,
+			_kick_z + reload_z
 		)
 	)
-	var target_rot: Vector3 = base_rot + Vector3(_kick_pitch, 0.0, reload_roll)
+	var target_rot: Vector3 = (
+		base_rot + Vector3(_kick_pitch + reload_pitch, _sway_pos.x * 0.9, reload_roll + _kick_roll)
+	)
 	_gun_root.position = _gun_root.position.lerp(target_pos, clampf(delta * 20.0, 0.0, 1.0))
 	_gun_root.rotation = _gun_root.rotation.lerp(target_rot, clampf(delta * 17.0, 0.0, 1.0))
+
+
+func _compute_reload_pose(p: float) -> Dictionary:
+	# Stage 1 (0..0.38): cant left & drop slightly, release mag
+	# Stage 2 (0.38..0.72): seat fresh mag upward snap
+	# Stage 3 (0.72..1.0): bolt rack pullback & settle back to ready
+	if p < 0.38:
+		var t1: float = sin((p / 0.38) * PI * 0.5)
+		return {
+			"dip": -0.09 * t1,
+			"roll": deg_to_rad(32.0) * t1,
+			"pitch": deg_to_rad(-14.0) * t1,
+			"z": 0.03 * t1,
+		}
+	if p < 0.72:
+		var t2: float = (p - 0.38) / 0.34
+		var snap: float = sin(t2 * PI)
+		return {
+			"dip": -0.09 + 0.045 * snap,
+			"roll": deg_to_rad(30.0) * (1.0 - t2 * 0.35),
+			"pitch": deg_to_rad(-12.0 + 18.0 * snap),
+			"z": 0.03 - 0.02 * snap,
+		}
+	var t3: float = (p - 0.72) / 0.28
+	var rack: float = sin(t3 * PI)
+	return {
+		"dip": -0.06 * (1.0 - t3),
+		"roll": deg_to_rad(18.0) * (1.0 - t3),
+		"pitch": deg_to_rad(6.0) * rack,
+		"z": 0.055 * rack,
+	}
 
 
 func _animate_left_arm() -> void:

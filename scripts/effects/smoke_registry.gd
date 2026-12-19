@@ -17,8 +17,8 @@ func _process(delta: float) -> void:
 		else:
 			entry["life"] = life
 			var age: float = float(entry["max_life"]) - life
-			var fade_in: float = clampf(age / 1.4, 0.25, 1.0)
-			var fade_out: float = clampf(life / 2.2, 0.0, 1.0)
+			var fade_in: float = clampf(age / 2.4, 0.30, 1.0)
+			var fade_out: float = clampf(life / 3.2, 0.0, 1.0)
 			entry["active_radius"] = float(entry["radius"]) * minf(fade_in, fade_out)
 		i -= 1
 

@@ -47,6 +47,11 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _end_stats: Label
 var _end_primary_btn: Button
+var _death_overlay: Control
+var _death_fade: ColorRect
+var _death_killer_lbl: Label
+var _death_timer: float = 0.0
+var _death_max_time: float = 1.75
 var _settings_panel: PanelContainer
 var _set_qual_btn: Button
 var _set_sens_lbl: Label
@@ -81,6 +86,7 @@ func _ready() -> void:
 	_build_hud_cards()
 	_build_capture_bar()
 	_build_settings_drawer()
+	_build_death_overlay()
 	_build_end_panel()
 	scoreboard = ScoreboardPanel.new()
 	scoreboard.name = "ScoreboardPanel"
@@ -90,6 +96,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_pulse_clock += delta
+	if _death_timer > 0.0:
+		_death_timer = maxf(0.0, _death_timer - delta)
+		var prog: float = 1.0 - (_death_timer / maxf(_death_max_time, 0.1))
+		_death_fade.color = Color(0.06, 0.01, 0.01, clampf(prog * 0.88, 0.25, 0.88))
 	if _damage_alpha > 0.0:
 		_damage_alpha = maxf(0.0, _damage_alpha - delta * 2.1)
 	var low_hp_pulse: float = 0.0
@@ -148,6 +158,7 @@ func setup(
 	scoreboard.setup(_scoreboard_provider, Callable())
 	_sync_settings_labels()
 	_root.move_child(_settings_panel, _root.get_child_count() - 1)
+	_root.move_child(_death_overlay, _root.get_child_count() - 1)
 	_root.move_child(_end_panel, _root.get_child_count() - 1)
 	_root.move_child(scoreboard, _root.get_child_count() - 1)
 
@@ -173,19 +184,29 @@ func hide_scoreboard() -> void:
 		_settings_panel.visible = false
 
 
-func show_kia_panel(stats_text: String) -> void:
+func show_death_overlay(killer_text: String, duration: float = 1.75) -> void:
 	if touch_controls != null:
 		touch_controls.visible = false
 	_settings_panel.visible = false
-	_end_title.text = "KIA — CHOOSE DEPLOY"
-	_end_stats.text = stats_text
-	_end_primary_btn.text = "DEPLOY MAP"
-	_end_panel.visible = true
+	_end_panel.visible = false
+	hide_scoreboard()
+	_death_max_time = maxf(0.5, duration)
+	_death_timer = _death_max_time
+	_death_killer_lbl.text = killer_text
+	_death_fade.color = Color(0.06, 0.01, 0.01, 0.28)
+	_death_overlay.visible = true
+
+
+func hide_death_overlay() -> void:
+	_death_timer = 0.0
+	if _death_overlay != null:
+		_death_overlay.visible = false
 
 
 func hide_end_panel() -> void:
 	if _end_panel != null:
 		_end_panel.visible = false
+	hide_death_overlay()
 	hide_scoreboard()
 	if touch_controls != null:
 		touch_controls.visible = true
@@ -433,11 +454,9 @@ func _build_hud_cards() -> void:
 	_ammo_label = _make_label(Vector2(1.0, 0.0), Vector2(-262, 16), Vector2(238, 28), 16)
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	var rst_btn: Button = _make_top_btn("RST", -74, -14)
-	rst_btn.pressed.connect(func() -> void: _restart_clicked())
-	_mute_btn = _make_top_btn("SFX", -140, -80)
+	_mute_btn = _make_top_btn("SFX", -78, -14)
 	_mute_btn.pressed.connect(func() -> void: _toggle_mute())
-	var set_btn: Button = _make_top_btn("SET", -206, -146)
+	var set_btn: Button = _make_top_btn("SET", -148, -84)
 	set_btn.pressed.connect(func() -> void: _toggle_settings())
 
 	_killfeed_box = VBoxContainer.new()
@@ -570,6 +589,46 @@ func _make_top_btn(label: String, left_off: float, right_off: float) -> Button:
 	return btn
 
 
+func _build_death_overlay() -> void:
+	_death_overlay = Control.new()
+	_death_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_death_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_overlay.visible = false
+	_root.add_child(_death_overlay)
+
+	_death_fade = ColorRect.new()
+	_death_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_death_fade.color = Color(0.06, 0.01, 0.01, 0.35)
+	_death_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_overlay.add_child(_death_fade)
+
+	var v: VBoxContainer = VBoxContainer.new()
+	v.anchor_left = 0.5
+	v.anchor_right = 0.5
+	v.anchor_top = 0.5
+	v.anchor_bottom = 0.5
+	v.offset_left = -260.0
+	v.offset_right = 260.0
+	v.offset_top = -55.0
+	v.offset_bottom = 55.0
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 8)
+	_death_overlay.add_child(v)
+
+	var title: Label = Label.new()
+	title.text = "ВЫ УБИТЫ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 40)
+	title.modulate = Color(0.95, 0.22, 0.18, 0.98)
+	v.add_child(title)
+
+	_death_killer_lbl = Label.new()
+	_death_killer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_death_killer_lbl.add_theme_font_size_override("font_size", 18)
+	_death_killer_lbl.modulate = Color(0.96, 0.92, 0.86, 0.94)
+	v.add_child(_death_killer_lbl)
+
+
 func _build_end_panel() -> void:
 	_end_panel = PanelContainer.new()
 	_end_panel.anchor_left = 0.5
@@ -598,25 +657,13 @@ func _build_end_panel() -> void:
 	vbox.add_child(_end_stats)
 
 	_end_primary_btn = Button.new()
-	_end_primary_btn.text = "DEPLOY MAP"
+	_end_primary_btn.text = "НОВАЯ ИГРА"
 	_end_primary_btn.custom_minimum_size = Vector2(220, 44)
-	_end_primary_btn.pressed.connect(func() -> void: _deploy_clicked())
+	_end_primary_btn.pressed.connect(func() -> void: _restart_clicked())
 	vbox.add_child(_end_primary_btn)
 
-	var kit_btn: Button = Button.new()
-	kit_btn.text = "LOADOUT 3D"
-	kit_btn.custom_minimum_size = Vector2(220, 42)
-	kit_btn.pressed.connect(func() -> void: _loadout_clicked())
-	vbox.add_child(kit_btn)
-
-	var rst_all: Button = Button.new()
-	rst_all.text = "RESTART MATCH"
-	rst_all.custom_minimum_size = Vector2(220, 40)
-	rst_all.pressed.connect(func() -> void: _restart_clicked())
-	vbox.add_child(rst_all)
-
 	var menu_btn: Button = Button.new()
-	menu_btn.text = "MAIN MENU"
+	menu_btn.text = "ГЛАВНОЕ МЕНЮ"
 	menu_btn.custom_minimum_size = Vector2(220, 40)
 	menu_btn.pressed.connect(func() -> void: _menu_clicked())
 	vbox.add_child(menu_btn)
@@ -791,11 +838,12 @@ func _on_match_ended(victory: bool, kills: int, headshots: int, elapsed_sec: flo
 	if touch_controls != null:
 		touch_controls.visible = false
 	_settings_panel.visible = false
-	_end_title.text = "VICTORY" if victory else "DEFEAT"
+	hide_death_overlay()
+	_end_title.text = "ПОБЕДА" if victory else "ПОРАЖЕНИЕ"
 	_end_stats.text = (
-		"Kills: %d  |  Headshots: %d  |  Time: %.1fs" % [kills, headshots, elapsed_sec]
+		"Убийств: %d  |  В голову: %d  |  Время: %.1fс" % [kills, headshots, elapsed_sec]
 	)
-	_end_primary_btn.text = "DEPLOY MAP"
+	_end_primary_btn.text = "НОВАЯ ИГРА"
 	_end_panel.visible = true
 
 

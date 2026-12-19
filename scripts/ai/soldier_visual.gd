@@ -13,13 +13,20 @@ var _pelvis: Node3D
 var _spine: Node3D
 var _thigh_l: Node3D
 var _thigh_r: Node3D
+var _shin_l: Node3D
+var _shin_r: Node3D
+var _head: Node3D
 var _pelvis_rest_y: float = 0.945
 var _spine_rest_rx: float = 0.0
 var _thigh_l_rest_rx: float = 0.0
 var _thigh_r_rest_rx: float = 0.0
+var _shin_l_rest_rx: float = 0.0
+var _shin_r_rest_rx: float = 0.0
+var _head_rest_rx: float = 0.0
 var _flash: MeshInstance3D
 var _walk_phase: float = 0.0
 var _crouch_blend: float = 0.0
+var _prone_blend: float = 0.0
 var _flash_timer: float = 0.0
 var _death_blend: float = 0.0
 var _stagger: float = 0.0
@@ -40,6 +47,9 @@ func build(is_enemy: bool, is_leader: bool, cast_shadow: bool = true) -> void:
 	_spine = _rig.find_child("Spine", true, false) as Node3D
 	_thigh_l = _rig.find_child("Thigh_L", true, false) as Node3D
 	_thigh_r = _rig.find_child("Thigh_R", true, false) as Node3D
+	_shin_l = _rig.find_child("Shin_L", true, false) as Node3D
+	_shin_r = _rig.find_child("Shin_R", true, false) as Node3D
+	_head = _rig.find_child("Head", true, false) as Node3D
 	if _pelvis != null:
 		_pelvis_rest_y = _pelvis.position.y
 	if _spine != null:
@@ -48,6 +58,12 @@ func build(is_enemy: bool, is_leader: bool, cast_shadow: bool = true) -> void:
 		_thigh_l_rest_rx = _thigh_l.rotation.x
 	if _thigh_r != null:
 		_thigh_r_rest_rx = _thigh_r.rotation.x
+	if _shin_l != null:
+		_shin_l_rest_rx = _shin_l.rotation.x
+	if _shin_r != null:
+		_shin_r_rest_rx = _shin_r.rotation.x
+	if _head != null:
+		_head_rest_rx = _head.rotation.x
 
 	muzzle_point = Node3D.new()
 	muzzle_point.name = "MuzzlePoint"
@@ -88,12 +104,16 @@ func set_dead(dead: bool) -> void:
 	_is_dead = dead
 	if not dead:
 		_death_blend = 0.0
+		_prone_blend = 0.0
+		_crouch_blend = 0.0
 		_stagger = 0.0
 		rotation = Vector3.ZERO
 		position = Vector3.ZERO
 
 
-func update_pose(delta: float, h_speed: float, want_crouch: bool) -> void:
+func update_pose(
+	delta: float, h_speed: float, want_crouch: bool, want_prone: bool = false
+) -> void:
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0 and _flash != null:
@@ -107,30 +127,38 @@ func update_pose(delta: float, h_speed: float, want_crouch: bool) -> void:
 
 	_stagger = maxf(0.0, _stagger - delta * 5.0)
 	_recoil_kick = maxf(0.0, _recoil_kick - delta * 9.0)
-	var c_target: float = 1.0 if want_crouch else 0.0
+	var p_target: float = 1.0 if want_prone else 0.0
+	var c_target: float = 1.0 if (want_crouch and not want_prone) else 0.0
+	_prone_blend = lerpf(_prone_blend, p_target, clampf(delta * 6.5, 0.0, 1.0))
 	_crouch_blend = lerpf(_crouch_blend, c_target, clampf(delta * 8.0, 0.0, 1.0))
 
-	if h_speed > 0.25:
+	var stride_swing: float = 0.0
+	if h_speed > 0.25 and _prone_blend < 0.5:
 		_walk_phase += delta * (4.2 + h_speed * 2.0)
-		var swing: float = sin(_walk_phase) * clampf(h_speed / 3.6, 0.2, 1.0) * 0.48
-		if _thigh_l != null:
-			_thigh_l.rotation.x = _thigh_l_rest_rx + swing
-		if _thigh_r != null:
-			_thigh_r.rotation.x = _thigh_r_rest_rx - swing
-	else:
-		var rk: float = clampf(delta * 10.0, 0.0, 1.0)
-		if _thigh_l != null:
-			_thigh_l.rotation.x = lerpf(_thigh_l.rotation.x, _thigh_l_rest_rx, rk)
-		if _thigh_r != null:
-			_thigh_r.rotation.x = lerpf(_thigh_r.rotation.x, _thigh_r_rest_rx, rk)
-
+		stride_swing = sin(_walk_phase) * clampf(h_speed / 3.6, 0.2, 1.0) * 0.48
+	# Crouch visibly bends knees & lowers torso; Prone flattens soldier to ground
+	var crouch_thigh: float = -0.68 * _crouch_blend
+	var crouch_shin: float = 1.15 * _crouch_blend
+	if _thigh_l != null:
+		_thigh_l.rotation.x = _thigh_l_rest_rx + stride_swing + crouch_thigh
+	if _thigh_r != null:
+		_thigh_r.rotation.x = _thigh_r_rest_rx - stride_swing + crouch_thigh
+	if _shin_l != null:
+		_shin_l.rotation.x = _shin_l_rest_rx + crouch_shin
+	if _shin_r != null:
+		_shin_r.rotation.x = _shin_r_rest_rx + crouch_shin
 	if _pelvis != null:
-		_pelvis.position.y = lerpf(_pelvis_rest_y, _pelvis_rest_y - 0.30, _crouch_blend)
+		_pelvis.position.y = lerpf(_pelvis_rest_y, _pelvis_rest_y - 0.34, _crouch_blend)
+	if _head != null:
+		_head.rotation.x = _head_rest_rx + lerpf(0.0, 1.12, _prone_blend)
 	if muzzle_point != null:
-		muzzle_point.position.y = lerpf(1.32, 0.96, _crouch_blend)
+		var m_y: float = lerpf(1.32, 0.92, _crouch_blend)
+		muzzle_point.position.y = lerpf(m_y, 0.34, _prone_blend)
+	rotation.x = lerpf(0.0, deg_to_rad(-82.0), _prone_blend)
+	position.y = lerpf(0.0, 0.22, _prone_blend)
 	if _spine != null:
 		_spine.rotation.x = (
-			_spine_rest_rx + lerpf(0.0, 0.14, _crouch_blend) - _stagger * 0.25 - _recoil_kick * 0.08
+			_spine_rest_rx + lerpf(0.0, 0.22, _crouch_blend) - _stagger * 0.25 - _recoil_kick * 0.08
 		)
 
 

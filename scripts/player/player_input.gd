@@ -6,7 +6,9 @@ extends Node
 ## desktop keyboard/mouse. Look deltas are consumed atomically inside
 ## _physics_process so touch-drag camera rotation is never dropped.
 
-const AUTO_SPRINT_THRESHOLD: float = 0.85
+const AUTO_SPRINT_THRESHOLD: float = 0.93
+const AUTO_SPRINT_CONE_RAD: float = 0.349066 # +-20 deg
+const AUTO_SPRINT_HOLD_SEC: float = 0.15
 
 var move_vector: Vector2 = Vector2.ZERO
 var look_delta: Vector2 = Vector2.ZERO
@@ -40,6 +42,7 @@ var _mouse_look_accum: Vector2 = Vector2.ZERO
 var _touch_fire: bool = false
 var _touch_ads: bool = false
 var _touch_lean: float = 0.0
+var _sprint_hold_timer: float = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -52,7 +55,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_key_pressed(key_ev.keycode)
 
 
-func poll_frame_state() -> Vector2:
+func poll_frame_state(delta: float = 0.0167) -> Vector2:
 	var kb_move: Vector2 = Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W):
 		kb_move.y += 1.0
@@ -75,7 +78,16 @@ func poll_frame_state() -> Vector2:
 		)
 	)
 	ads_held = _touch_ads or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	auto_sprinting = using_touch and _touch_move.y > AUTO_SPRINT_THRESHOLD
+	var in_forward_cone: bool = (
+		using_touch
+		and _touch_move.y >= AUTO_SPRINT_THRESHOLD
+		and absf(atan2(_touch_move.x, _touch_move.y)) <= AUTO_SPRINT_CONE_RAD
+	)
+	if in_forward_cone:
+		_sprint_hold_timer = minf(AUTO_SPRINT_HOLD_SEC + 0.5, _sprint_hold_timer + maxf(delta, 0.0))
+	else:
+		_sprint_hold_timer = 0.0
+	auto_sprinting = in_forward_cone and _sprint_hold_timer >= AUTO_SPRINT_HOLD_SEC
 	sprinting = (
 		auto_sprinting
 		or (sprint_lock_active and move_vector.y > 0.25)
@@ -192,6 +204,7 @@ func clear_held() -> void:
 	_touch_lean = 0.0
 	sprint_lock_active = false
 	auto_sprinting = false
+	_sprint_hold_timer = 0.0
 	move_vector = Vector2.ZERO
 	look_delta = Vector2.ZERO
 	firing = false
@@ -229,7 +242,5 @@ func _handle_key_pressed(keycode: Key) -> void:
 			map_pressed = true
 		KEY_TAB:
 			tab_pressed = true
-		KEY_L:
-			loadout_pressed = true
 		KEY_ESCAPE:
 			pause_pressed = true

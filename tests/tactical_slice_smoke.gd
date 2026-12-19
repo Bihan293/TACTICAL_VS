@@ -91,24 +91,39 @@ func _check_camera_and_touch_look(world: Node, failures: Array[String]) -> void:
 func _check_auto_sprint_and_stance(world: Node, failures: Array[String]) -> void:
 	var player: Node3D = world.get("player") as Node3D
 	var inp: Node = player.get("input_hub") as Node
-	inp.call("set_touch_move", Vector2(0.0, 0.55))
-	inp.call("poll_frame_state")
+	# Strict auto-sprint cone (+-20 deg), 93% threshold, 0.15s hold delay
+	inp.call("set_touch_move", Vector2(0.0, 0.90))
+	inp.call("poll_frame_state", 0.20)
 	if bool(inp.get("auto_sprinting")):
-		failures.append("auto_sprint triggered too early at 0.55")
-	inp.call("set_touch_move", Vector2(0.0, 0.92))
-	inp.call("poll_frame_state")
+		failures.append("auto_sprint triggered too early at 0.90")
+	inp.call("set_touch_move", Vector2(0.55, 0.95))
+	inp.call("poll_frame_state", 0.20)
+	if bool(inp.get("auto_sprinting")):
+		failures.append("auto_sprint triggered outside +-20 deg cone")
+	inp.call("set_touch_move", Vector2(0.0, 0.96))
+	inp.call("poll_frame_state", 0.05)
+	if bool(inp.get("auto_sprinting")):
+		failures.append("auto_sprint bypassed 0.15s hold delay")
+	inp.call("poll_frame_state", 0.15)
 	if not bool(inp.get("sprinting")):
-		failures.append("auto_sprint did not activate at 0.92")
+		failures.append("auto_sprint did not activate at 0.96 after hold delay")
 	inp.call("set_touch_move", Vector2.ZERO)
-	inp.call("poll_frame_state")
+	inp.call("poll_frame_state", 0.05)
 
 	# Down: STAND -> CROUCH -> PRONE, Up: PRONE -> CROUCH -> STAND
 	inp.call("trigger_stance_down")
 	player.call("_physics_process", 0.05)
 	if int(player.get("stance")) != 1:
 		failures.append("stance down #1 did not enter CROUCH")
+	# Holding forward full joystick in CROUCH must NOT stand player up
+	inp.call("set_touch_move", Vector2(0.0, 1.0))
+	for _c in range(6):
+		player.call("_physics_process", 0.05)
+	if int(player.get("stance")) != 1:
+		failures.append("pushing forward auto-stood player from CROUCH")
+	inp.call("set_touch_move", Vector2.ZERO)
 	inp.call("trigger_stance_down")
-	for _k in range(18):
+	for _k in range(22):
 		player.call("_physics_process", 0.05)
 	if int(player.get("stance")) != 2:
 		failures.append("stance down #2 did not enter PRONE")
@@ -120,7 +135,7 @@ func _check_auto_sprint_and_stance(world: Node, failures: Array[String]) -> void
 	if int(player.get("stance")) != 1:
 		failures.append("stance up #1 from PRONE did not enter CROUCH")
 	inp.call("trigger_stance_up")
-	for _m in range(18):
+	for _m in range(22):
 		player.call("_physics_process", 0.05)
 	if int(player.get("stance")) != 0:
 		failures.append("stance up #2 from CROUCH did not enter STAND")
@@ -146,6 +161,8 @@ func _check_touch_layout(world: Node, failures: Array[String]) -> void:
 		return
 	for view_sz in [Vector2(1280, 720), Vector2(1600, 720)]:
 		var layout: Dictionary = touch.call("get_layout_snapshot", view_sz) as Dictionary
+		if layout.has("kit"):
+			failures.append("KIT button must be removed from live combat HUD")
 		var keys: Array = layout.keys()
 		for i in range(keys.size()):
 			var id_a: String = str(keys[i])
@@ -286,10 +303,13 @@ func _check_vfx_and_ux_upgrades(world: Node, failures: Array[String]) -> void:
 	var before_pos: Vector3 = player.global_position
 	player.global_position += Vector3(2.0, 0.0, -1.5)
 	var mid_pos: Vector3 = player.global_position
-	world.call("open_deploy_from_game")
-	world.call("resume_from_deploy")
+	world.call("open_tactical_map_overlay")
+	var dep: Node = world.get("deploy_screen") as Node
+	if not bool(dep.call("is_tactical_overlay")):
+		failures.append("MAP did not open in tactical overlay mode")
+	world.call("open_tactical_map_overlay")
 	if player.global_position.distance_to(mid_pos) > 0.05:
-		failures.append("resume_from_deploy should keep live position instead of teleporting")
+		failures.append("closing tactical map overlay teleported player")
 	player.global_position = before_pos
 
 	var bot_dir: Node = world.get("bot_director") as Node
@@ -301,6 +321,22 @@ func _check_vfx_and_ux_upgrades(world: Node, failures: Array[String]) -> void:
 	var stand_aim: Vector3 = sample_bot.call("_get_aim_point", player) as Vector3
 	if prone_aim.y >= stand_aim.y - 0.5:
 		failures.append("bot aim height did not adjust for prone vs stand")
+	var prev_u: int = int(sample_bot.get("unstuck_count"))
+	sample_bot.call("_trigger_unstuck")
+	if int(sample_bot.get("unstuck_count")) != prev_u + 1:
+		failures.append("bot stuck recovery did not increment unstuck_count")
+
+	# Verify Death -> automatic Deploy Map transition after 1.75s
+	var health: Node = player.get("health") as Node
+	health.call("apply_damage", 999.0, Vector3.ZERO, sample_bot)
+	var hud: Node = world.get("hud") as Node
+	var d_ov: Control = hud.get("_death_overlay") as Control
+	if d_ov == null or not d_ov.visible:
+		failures.append("death overlay did not show on player death")
+	world.call("_process", 1.9)
+	if not dep.visible or bool(dep.call("is_tactical_overlay")):
+		failures.append("death did not auto-transition to Deploy Map screen")
+	world.call("deploy_player")
 
 
 func _check_combat_and_restart(world: Node, failures: Array[String]) -> void:

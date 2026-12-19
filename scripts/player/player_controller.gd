@@ -53,6 +53,7 @@ var _was_on_floor: bool = true
 var _last_air_vy: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
+var _eye_vel: float = 0.0
 
 
 func _ready() -> void:
@@ -77,7 +78,7 @@ func _physics_process(delta: float) -> void:
 	if not active_control or health.is_dead:
 		return
 	health.tick(delta)
-	var look_delta: Vector2 = input_hub.poll_frame_state()
+	var look_delta: Vector2 = input_hub.poll_frame_state(delta)
 	_handle_stance_input()
 	_update_capsule_and_eye(delta)
 	_apply_movement(delta)
@@ -99,8 +100,6 @@ func _physics_process(delta: float) -> void:
 		EventBus.deploy_map_requested.emit()
 	if input_hub.tab_pressed:
 		EventBus.scoreboard_toggled.emit()
-	if input_hub.loadout_pressed:
-		EventBus.loadout_requested.emit()
 	input_hub.consume_one_shots()
 
 
@@ -143,6 +142,7 @@ func reset_player() -> void:
 	_last_air_vy = 0.0
 	_coyote_timer = 0.0
 	_jump_buffer_timer = 0.0
+	_eye_vel = 0.0
 	if _capsule != null:
 		_capsule.height = STAND_CAPSULE_H
 		_col_shape.position.y = STAND_CAPSULE_H * 0.5
@@ -203,15 +203,10 @@ func _handle_stance_input() -> void:
 			_jump_buffer_timer = 0.12
 	if input_hub.heal_pressed:
 		health.start_heal()
-	if (
-		input_hub.sprinting
-		and input_hub.move_vector.y > 0.35
-		and not input_hub.ads_held
-		and stance != Stance.STAND
-	):
-		stance = Stance.STAND
+	# Never auto-stand from CROUCH or PRONE when pushing joystick forward;
+	# only pressing UP (SPACE) raises the soldier's stance.
 	if stance != prev_stance and camera_rig != null:
-		var drop_impulse: float = 1.6 if stance > prev_stance else 0.7
+		var drop_impulse: float = 1.9 if stance > prev_stance else 0.8
 		camera_rig.add_landing_impulse(drop_impulse)
 
 
@@ -227,7 +222,11 @@ func _update_capsule_and_eye(delta: float) -> void:
 	var k: float = clampf(delta * 10.5, 0.0, 1.0)
 	_capsule.height = lerpf(_capsule.height, target_h, k)
 	_col_shape.position.y = _capsule.height * 0.5
-	camera_rig.position.y = lerpf(camera_rig.position.y, target_eye, k)
+	# Weighted spring-damper vertical eye transition (body mass feel)
+	var stiffness: float = 95.0
+	var damping: float = 15.5
+	_eye_vel += ((target_eye - camera_rig.position.y) * stiffness - _eye_vel * damping) * delta
+	camera_rig.position.y = clampf(camera_rig.position.y + _eye_vel * delta, 0.36, 1.72)
 
 
 func _apply_movement(delta: float) -> void:
@@ -280,6 +279,8 @@ func _apply_movement(delta: float) -> void:
 	var grounded: bool = is_on_floor()
 	if grounded and not _was_on_floor and _last_air_vy < -3.0:
 		camera_rig.add_landing_impulse(-_last_air_vy)
+		if weapon_system != null and weapon_system.viewmodel != null:
+			weapon_system.viewmodel.add_landing_kick(-_last_air_vy)
 		EventBus.footstep_emitted.emit(global_position, _probe_ground_surface(), true, 0.95)
 	_was_on_floor = grounded
 	if grounded:
@@ -384,7 +385,12 @@ func _compute_head_bob(delta: float) -> Vector3:
 	if not is_moving or not is_on_floor():
 		return Vector3.ZERO
 	_bob_phase += delta * (7.5 + speed_ratio * 6.0)
-	var amp: float = lerpf(0.032, 0.008, ads_factor) * speed_ratio
+	var stance_mult: float = 1.0
+	if stance == Stance.CROUCH:
+		stance_mult = 0.65
+	elif stance == Stance.PRONE:
+		stance_mult = 0.35
+	var amp: float = lerpf(0.036, 0.008, ads_factor) * speed_ratio * stance_mult
 	return Vector3(cos(_bob_phase * 0.5) * amp, sin(_bob_phase) * amp, 0.0)
 
 

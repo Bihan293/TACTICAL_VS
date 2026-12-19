@@ -110,11 +110,9 @@ func _on_bullet_impact(position: Vector3, _normal: Vector3, surface: StringName)
 
 func _on_hit_confirmed(is_kill: bool, is_headshot: bool) -> void:
 	if is_kill:
-		play_2d(&"kill_confirm", 0.5, 1.24 if is_headshot else 1.0)
-		if is_headshot:
-			play_2d(&"impact_metal", -7.0, 1.75)
+		play_2d(&"kill_confirm", 0.5, 1.10 if is_headshot else 0.96)
 		return
-	play_2d(&"hitmarker", -3.0 if is_headshot else -4.5, 1.38 if is_headshot else 1.0)
+	play_2d(&"hitmarker", -3.0 if is_headshot else -5.0, 1.12 if is_headshot else 0.95)
 
 
 func _on_projectile_passed_near(target: Node3D, intensity: float, _world_pos: Vector3) -> void:
@@ -169,6 +167,6 @@ func _on_sector_ownership_changed(
 	if contested:
 		return
 	if owner == Game.SectorOwner.BLUE:
-		play_2d(&"kill_confirm", -4.0, 1.32)
+		play_2d(&"reload_bolt", -3.5, 0.95)
 	elif owner == Game.SectorOwner.RED:
-		play_2d(&"dry_fire", -2.0, 0.65)
+		play_2d(&"dry_fire", -1.5, 0.72)

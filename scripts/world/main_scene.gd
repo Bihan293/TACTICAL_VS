@@ -35,6 +35,8 @@ var _current_map_def: Dictionary = {}
 var _menu_orbit_angle: float = 0.0
 var _loading_busy: bool = false
 var _loadout_return_flow: Game.AppFlow = Game.AppFlow.DEPLOY
+var _death_transition_timer: float = 0.0
+var _tactical_map_open: bool = false
 
 
 func _ready() -> void:
@@ -148,13 +150,18 @@ func _ready() -> void:
 	deploy_screen.setup(
 		config,
 		map_camera,
-		bot_director,
-		battle_director,
-		spawn_system,
-		deploy_player,
-		resume_from_deploy,
-		open_loadout_screen,
-		return_to_menu
+		{
+			"bot_director": bot_director,
+			"battle_director": battle_director,
+			"spawn_system": spawn_system,
+			"player": player,
+		},
+		{
+			"on_deploy": deploy_player,
+			"on_resume": resume_from_deploy,
+			"on_loadout": open_loadout_screen,
+			"on_menu": return_to_menu,
+		}
 	)
 
 	loadout_layer = CanvasLayer.new()
@@ -167,8 +174,8 @@ func _ready() -> void:
 	loadout_screen.loadout_confirmed.connect(_on_loadout_confirmed)
 	loadout_screen.deploy_requested.connect(deploy_player)
 
-	EventBus.deploy_map_requested.connect(open_deploy_from_game)
-	EventBus.loadout_requested.connect(open_loadout_screen)
+	EventBus.deploy_map_requested.connect(open_tactical_map_overlay)
+	EventBus.loadout_requested.connect(_on_loadout_event)
 	EventBus.scoreboard_toggled.connect(_on_scoreboard_toggled)
 	EventBus.actor_died.connect(_on_any_actor_died)
 	EventBus.match_ended.connect(_on_match_ended)
@@ -183,6 +190,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _death_transition_timer > 0.0:
+		_death_transition_timer -= delta
+		if player != null and player.camera_rig != null:
+			player.camera_rig.update_death_fall(delta)
+		if _death_transition_timer <= 0.0:
+			hud.hide_death_overlay()
+			if battle_director.match_state == Game.MatchState.ACTIVE:
+				open_deploy_from_game()
 	if flow == Game.AppFlow.MENU or flow == Game.AppFlow.SETUP:
 		_menu_orbit_angle += delta * 0.11
 		var r: float = 58.0
@@ -208,13 +223,28 @@ func start_operation() -> void:
 	_run_loading_sequence()
 
 
+func open_tactical_map_overlay() -> void:
+	if flow == Game.AppFlow.DEPLOY and _tactical_map_open:
+		resume_from_deploy()
+		return
+	if flow != Game.AppFlow.PLAYING or player.health.is_dead:
+		return
+	_tactical_map_open = true
+	player.set_active_control(false)
+	hud.hide_scoreboard()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	deploy_screen.open_screen(_current_map_def, true)
+	_set_flow(Game.AppFlow.DEPLOY)
+
+
 func open_deploy_from_game() -> void:
-	var mid_match: bool = flow == Game.AppFlow.PLAYING and not player.health.is_dead
+	_tactical_map_open = false
+	_death_transition_timer = 0.0
 	player.set_active_control(false)
 	hud.hide_scoreboard()
 	hud.hide_end_panel()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	deploy_screen.open_screen(_current_map_def, mid_match)
+	deploy_screen.open_screen(_current_map_def, false)
 	_set_flow(Game.AppFlow.DEPLOY)
 
 
@@ -222,6 +252,7 @@ func resume_from_deploy() -> void:
 	if player.health.is_dead:
 		deploy_player()
 		return
+	_tactical_map_open = false
 	loadout_screen.close()
 	hud.hide_end_panel()
 	if hud.touch_controls != null:
@@ -241,6 +272,8 @@ func open_loadout_screen() -> void:
 
 
 func deploy_player() -> void:
+	_tactical_map_open = false
+	_death_transition_timer = 0.0
 	loadout_screen.close()
 	_apply_role_and_settings()
 	var states: Dictionary = battle_director.get_sector_states() if battle_director != null else {}
@@ -378,14 +411,17 @@ func _set_flow(next_flow: Game.AppFlow) -> void:
 func _on_loadout_confirmed() -> void:
 	loadout_screen.close()
 	_apply_role_and_settings()
-	if _loadout_return_flow == Game.AppFlow.DEPLOY:
-		deploy_screen.open_screen(_current_map_def, not player.health.is_dead)
-		_set_flow(Game.AppFlow.DEPLOY)
-	elif player.health.is_dead:
+	if _loadout_return_flow == Game.AppFlow.DEPLOY or player.health.is_dead:
 		open_deploy_from_game()
 	else:
 		player.set_active_control(true)
 		_set_flow(Game.AppFlow.PLAYING)
+
+
+func _on_loadout_event() -> void:
+	# Disallow opening Loadout mid-firefight; open only from Deploy Screen
+	if flow == Game.AppFlow.DEPLOY and not _tactical_map_open:
+		open_loadout_screen()
 
 
 func _on_scoreboard_toggled() -> void:
@@ -393,21 +429,16 @@ func _on_scoreboard_toggled() -> void:
 		hud.toggle_scoreboard()
 
 
-func _on_any_actor_died(actor: Node3D, _killer: Node3D) -> void:
+func _on_any_actor_died(actor: Node3D, killer: Node3D) -> void:
 	if actor == player and battle_director.match_state == Game.MatchState.ACTIVE:
 		player.set_active_control(false)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		var stats_txt: String = (
-			"K: %d  |  D: %d  |  A: %d  |  PTS: %d\nTickets remaining: BLUE %d"
-			% [
-				battle_director.kills,
-				battle_director.deaths,
-				battle_director.assists,
-				battle_director.score,
-				battle_director.blue_tickets,
-			]
-		)
-		hud.show_kia_panel(stats_txt)
+		var k_txt: String = "Взрыв"
+		if killer is BotAgent:
+			var kb: BotAgent = killer as BotAgent
+			k_txt = "Убил: %s [%s]" % [kb.display_name, kb.get_weapon_tag()]
+		_death_transition_timer = 1.75
+		hud.show_death_overlay(k_txt, _death_transition_timer)
 
 
 func _on_match_ended(_victory: bool, _kills: int, _headshots: int, _elapsed: float) -> void:
