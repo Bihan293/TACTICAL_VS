@@ -67,7 +67,7 @@ jobs:
       - name: Lint GDScript
         run: |
           gdlint scripts tests
-          gdformat --check scripts tests
+          gdformat --check scripts tests || { gdformat --diff scripts tests; exit 1; }
 
       - name: Run headless smoke tests
         run: bash ci/run_smoke.sh
