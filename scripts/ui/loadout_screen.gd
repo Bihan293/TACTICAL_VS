@@ -278,10 +278,11 @@ func _build_studio_scene() -> void:
 
 	_preview_cam = Camera3D.new()
 	_preview_cam.fov = 38.0
-	_preview_cam.position = Vector3(0.0, 0.08, 0.92)
-	_preview_cam.look_at(Vector3(0.0, 0.02, 0.0), Vector3.UP)
 	_preview_cam.cull_mask = Game.RENDER_VIEWMODEL
 	root_3d.add_child(_preview_cam)
+	_preview_cam.look_at_from_position(
+		Vector3(0.0, 0.08, 0.92), Vector3(0.0, 0.02, 0.0), Vector3.UP
+	)
 
 
 func _load_preview_model(weapon_id: StringName) -> void:
@@ -296,8 +297,9 @@ func _load_preview_model(weapon_id: StringName) -> void:
 	model.position = Vector3(0.0, -data.optic_height * 0.35, center_z)
 	_preview_root.add_child(model)
 	var cam_z: float = 0.44 if data.is_pistol else 0.98
-	_preview_cam.position = Vector3(0.0, 0.07, cam_z)
-	_preview_cam.look_at(Vector3(0.0, 0.02, 0.0), Vector3.UP)
+	_preview_cam.look_at_from_position(
+		Vector3(0.0, 0.07, cam_z), Vector3(0.0, 0.02, 0.0), Vector3.UP
+	)
 
 	_weapon_title.text = (
 		"%s  |  MAG %d  |  RLD %.1fs" % [data.display_name, data.mag_size, data.reload_time]

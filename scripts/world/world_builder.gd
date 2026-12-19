@@ -67,6 +67,7 @@ func set_sector_flag_owner(sector_id: String, owner: int, contested: bool) -> vo
 
 func _clear_world() -> void:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	destructibles.clear()
 	_sector_flags.clear()
