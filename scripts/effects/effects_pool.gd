@@ -61,9 +61,7 @@ func _process(delta: float) -> void:
 	_tick_sparks(delta)
 
 
-func configure(
-	potato_mode: bool, particle_scale: float, smoke_registry: SmokeRegistry
-) -> void:
+func configure(potato_mode: bool, particle_scale: float, smoke_registry: SmokeRegistry) -> void:
 	_potato_mode = potato_mode
 	_particle_scale = clampf(particle_scale, 0.35, 1.0)
 	_smoke_registry = smoke_registry
@@ -99,7 +97,7 @@ func spawn_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3) -> vo
 
 func spawn_tactical_smoke(world_pos: Vector3, radius: float = 5.2, duration: float = 14.0) -> void:
 	if _smoke_registry != null:
-		_smoke_registry.register_volume(world_pos + Vector3(0.0, 1.8, 0.0), radius, duration)
+		_smoke_registry.register_smoke(world_pos + Vector3(0.0, 1.8, 0.0), radius, duration)
 	var puff_count: int = 4 if _potato_mode else 6
 	var offsets: Array[Vector3] = [
 		Vector3(0.0, 1.5, 0.0),
@@ -121,11 +119,7 @@ func spawn_tactical_smoke(world_pos: Vector3, radius: float = 5.2, duration: flo
 
 func spawn_smoke_cloud(world_pos: Vector3, radius: float = 4.2, duration: float = 8.0) -> void:
 	_spawn_smoke_sprite(
-		world_pos + Vector3(0.0, 1.6, 0.0),
-		radius,
-		duration,
-		Color(0.32, 0.30, 0.28, 0.72),
-		0.75
+		world_pos + Vector3(0.0, 1.6, 0.0), radius, duration, Color(0.32, 0.30, 0.28, 0.72), 0.75
 	)
 
 
@@ -159,16 +153,19 @@ func _spawn_smoke_sprite(
 	item.scale = Vector3.ONE * 0.6
 	var spr: Sprite3D = item as Sprite3D
 	spr.modulate = Color(tint.r, tint.g, tint.b, 0.0)
-	_active_smoke.append(
-		{
-			"node": item,
-			"life": duration,
-			"max_life": duration,
-			"target_scale": target_scale,
-			"base_alpha": tint.a,
-			"tint": tint,
-			"rise_speed": rise_speed,
-		}
+	(
+		_active_smoke
+		. append(
+			{
+				"node": item,
+				"life": duration,
+				"max_life": duration,
+				"target_scale": target_scale,
+				"base_alpha": tint.a,
+				"tint": tint,
+				"rise_speed": rise_speed,
+			}
+		)
 	)
 
 
@@ -240,14 +237,17 @@ func _on_bullet_impact(pos: Vector3, normal: Vector3, surface: StringName) -> vo
 		var col: Color = _impact_color(surface)
 		spr.modulate = col
 		burst.scale = Vector3.ONE * (0.45 if is_flesh else 0.35)
-		_active_bursts.append(
-			{
-				"node": burst,
-				"life": 0.34 if is_flesh else 0.28,
-				"max_life": 0.34 if is_flesh else 0.28,
-				"color": col,
-				"target_scale": 1.35 if is_flesh else 0.95,
-			}
+		(
+			_active_bursts
+			. append(
+				{
+					"node": burst,
+					"life": 0.34 if is_flesh else 0.28,
+					"max_life": 0.34 if is_flesh else 0.28,
+					"color": col,
+					"target_scale": 1.35 if is_flesh else 0.95,
+				}
+			)
 		)
 
 	var n_sparks: int = maxi(1, int(round(4.0 * _particle_scale)))
@@ -308,9 +308,13 @@ func _on_explosion_occurred(pos: Vector3, radius: float) -> void:
 
 	var debris_n: int = maxi(4, int(round(12.0 * _particle_scale)))
 	for _i in range(debris_n):
-		var vel: Vector3 = Vector3(
-			randf_range(-1.0, 1.0), randf_range(0.55, 1.35), randf_range(-1.0, 1.0)
-		).normalized() * randf_range(6.5, 15.0)
+		var vel: Vector3 = (
+			(
+				Vector3(randf_range(-1.0, 1.0), randf_range(0.55, 1.35), randf_range(-1.0, 1.0))
+				. normalized()
+			)
+			* randf_range(6.5, 15.0)
+		)
 		var col: Color = (
 			Color(1.0, 0.72, 0.22, 0.98) if randf() > 0.4 else Color(0.24, 0.20, 0.16, 0.95)
 		)
@@ -321,11 +325,7 @@ func _on_explosion_occurred(pos: Vector3, radius: float) -> void:
 		var ang: float = float(s) * TAU / float(smoke_n)
 		var off: Vector3 = Vector3(cos(ang) * 1.8, 1.2 + float(s) * 0.5, sin(ang) * 1.8)
 		_spawn_smoke_sprite(
-			pos + off,
-			radius * randf_range(0.48, 0.72),
-			6.5,
-			Color(0.26, 0.24, 0.22, 0.78),
-			0.95
+			pos + off, radius * randf_range(0.48, 0.72), 6.5, Color(0.26, 0.24, 0.22, 0.78), 0.95
 		)
 
 
@@ -361,9 +361,9 @@ func _tick_casings(delta: float) -> void:
 			var vel: Vector3 = entry["vel"] as Vector3
 			vel.y -= 12.0 * delta
 			node.global_position += vel * delta
-			var floor_y: float = MapConfigs.ground_height_at(
-				node.global_position.x, node.global_position.z
-			) + 0.03
+			var floor_y: float = (
+				MapConfigs.ground_height_at(node.global_position.x, node.global_position.z) + 0.03
+			)
 			if node.global_position.y < floor_y:
 				node.global_position.y = floor_y
 				vel.y = absf(vel.y) * 0.34

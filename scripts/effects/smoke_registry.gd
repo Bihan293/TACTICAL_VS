@@ -24,14 +24,17 @@ func _process(delta: float) -> void:
 
 
 func register_smoke(center: Vector3, radius: float, duration: float) -> void:
-	_volumes.append(
-		{
-			"center": center,
-			"radius": radius,
-			"active_radius": radius * 0.35,
-			"life": duration,
-			"max_life": duration,
-		}
+	(
+		_volumes
+		. append(
+			{
+				"center": center,
+				"radius": radius,
+				"active_radius": radius * 0.35,
+				"life": duration,
+				"max_life": duration,
+			}
+		)
 	)
 
 

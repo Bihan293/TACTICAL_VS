@@ -84,16 +84,19 @@ func configure_match(mode: MatchConfig.GameMode, map_def: Dictionary) -> void:
 	for item in raw_sectors:
 		var s: Dictionary = item as Dictionary
 		var init_owner: int = int(s.get("initial_owner", Game.SectorOwner.NEUTRAL))
-		sectors.append(
-			{
-				"id": str(s["id"]),
-				"label": str(s["label"]),
-				"pos": s["pos"] as Vector3,
-				"radius": float(s["radius"]),
-				"progress": 1.0 if init_owner == Game.SectorOwner.BLUE else 0.0,
-				"owner": init_owner,
-				"contested": false,
-			}
+		(
+			sectors
+			. append(
+				{
+					"id": str(s["id"]),
+					"label": str(s["label"]),
+					"pos": s["pos"] as Vector3,
+					"radius": float(s["radius"]),
+					"progress": 1.0 if init_owner == Game.SectorOwner.BLUE else 0.0,
+					"owner": init_owner,
+					"contested": false,
+				}
+			)
 		)
 	reset_match()
 
@@ -128,12 +131,8 @@ func reset_match() -> void:
 		s["owner"] = Game.SectorOwner.NEUTRAL
 		s["contested"] = false
 		if _world_builder != null:
-			_world_builder.set_sector_flag_owner(
-				str(s["id"]), Game.SectorOwner.NEUTRAL, false
-			)
-		EventBus.sector_ownership_changed.emit(
-			str(s["id"]), Game.SectorOwner.NEUTRAL, false, 0.0
-		)
+			_world_builder.set_sector_flag_owner(str(s["id"]), Game.SectorOwner.NEUTRAL, false)
+		EventBus.sector_ownership_changed.emit(str(s["id"]), Game.SectorOwner.NEUTRAL, false, 0.0)
 	if _bot_director != null:
 		_bot_director.respawn_enabled = true
 		_bot_director.set_sector_objectives(sectors)

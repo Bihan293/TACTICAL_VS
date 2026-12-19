@@ -42,6 +42,8 @@ func _ready() -> void:
 	config.load_settings()
 
 	smoke_registry = SmokeRegistry.new()
+	smoke_registry.name = "SmokeRegistry"
+	add_child(smoke_registry)
 	spawn_system = SpawnSystem.new()
 
 	cover_registry = CoverRegistry.new()
@@ -172,8 +174,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if smoke_registry != null:
-		smoke_registry.tick(delta)
 	if flow == Game.AppFlow.MENU or flow == Game.AppFlow.SETUP:
 		_menu_orbit_angle += delta * 0.11
 		var r: float = 58.0
@@ -222,9 +222,7 @@ func open_loadout_screen() -> void:
 func deploy_player() -> void:
 	loadout_screen.close()
 	_apply_role_and_settings()
-	var states: Dictionary = (
-		battle_director.get_sector_states() if battle_director != null else {}
-	)
+	var states: Dictionary = battle_director.get_sector_states() if battle_director != null else {}
 	var space: PhysicsDirectSpaceState3D = (
 		get_world_3d().direct_space_state if get_world_3d() != null else null
 	)

@@ -230,16 +230,21 @@ func _ensure_valid_selection() -> void:
 	var states: Dictionary = (
 		_battle_director.get_sector_states() if _battle_director != null else {}
 	)
-	if _spawn_system == null or not _spawn_system.is_node_spawnable(
-		_config.selected_spawn_id, Game.SectorOwner.BLUE, states
+	if (
+		_spawn_system == null
+		or not _spawn_system.is_node_spawnable(
+			_config.selected_spawn_id, Game.SectorOwner.BLUE, states
+		)
 	):
 		_config.selected_spawn_id = "blue_hq"
 
 
 func _refresh_status() -> void:
 	_ensure_valid_selection()
-	var name_str: String = "BLUE HQ" if _config.selected_spawn_id == "blue_hq" else (
-		"SECTOR %s" % _config.selected_spawn_id
+	var name_str: String = (
+		"BLUE HQ"
+		if _config.selected_spawn_id == "blue_hq"
+		else ("SECTOR %s" % _config.selected_spawn_id)
 	)
 	var p_name: String = WeaponCatalog.get_by_id(_config.primary_weapon_id).display_name
 	_spawn_lbl.text = "SPAWN: %s   |   %s (%s)" % [name_str, _config.role_stats()["name"], p_name]

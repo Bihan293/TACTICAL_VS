@@ -212,12 +212,12 @@ func _check_spawn_system(world: Node, _game_node: Node, failures: Array[String])
 
 
 func _check_smoke_los_and_respawn(world: Node, failures: Array[String]) -> void:
-	var smoke_reg: RefCounted = world.get("smoke_registry") as RefCounted
+	var smoke_reg: Node = world.get("smoke_registry") as Node
 	if smoke_reg == null:
 		failures.append("smoke_registry missing")
 		return
 	smoke_reg.call("clear_all")
-	smoke_reg.call("register_volume", Vector3(0.0, 1.8, 0.0), 5.0, 12.0)
+	smoke_reg.call("register_smoke", Vector3(0.0, 1.8, 0.0), 5.0, 12.0)
 	var blocked: bool = bool(
 		smoke_reg.call("segment_blocked", Vector3(-10.0, 1.8, 0.0), Vector3(10.0, 1.8, 0.0))
 	)

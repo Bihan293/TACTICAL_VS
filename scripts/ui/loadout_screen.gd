@@ -299,9 +299,9 @@ func _load_preview_model(weapon_id: StringName) -> void:
 	_preview_cam.position = Vector3(0.0, 0.07, cam_z)
 	_preview_cam.look_at(Vector3(0.0, 0.02, 0.0), Vector3.UP)
 
-	_weapon_title.text = "%s  |  MAG %d  |  RLD %.1fs" % [
-		data.display_name, data.mag_size, data.reload_time
-	]
+	_weapon_title.text = (
+		"%s  |  MAG %d  |  RLD %.1fs" % [data.display_name, data.mag_size, data.reload_time]
+	)
 	(_stat_bars["DAMAGE"] as ProgressBar).value = clampf(data.damage * 1.6, 5.0, 100.0)
 	(_stat_bars["FIRE RATE"] as ProgressBar).value = clampf(
 		(0.26 - data.fire_interval) * 480.0, 10.0, 100.0
@@ -316,12 +316,15 @@ func _refresh_ui() -> void:
 	if _config == null:
 		return
 	var rstats: Dictionary = _config.role_stats()
-	_role_desc.text = "%s\nFrags: %d  Smoke: %d  Bandages: %d" % [
-		str(rstats["desc"]),
-		int(rstats["frags"]),
-		int(rstats["smokes"]),
-		int(rstats["bandages"]),
-	]
+	_role_desc.text = (
+		"%s\nFrags: %d  Smoke: %d  Bandages: %d"
+		% [
+			str(rstats["desc"]),
+			int(rstats["frags"]),
+			int(rstats["smokes"]),
+			int(rstats["bandages"]),
+		]
+	)
 	for key in _buttons.keys():
 		var k: String = str(key)
 		var btn: Button = _buttons[key] as Button
@@ -399,12 +402,8 @@ func _make_btn(text: String, w: int, h: int, primary: bool) -> Button:
 	btn.custom_minimum_size = Vector2(w, h)
 	btn.add_theme_font_size_override("font_size", 16)
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = (
-		Color(0.24, 0.42, 0.22, 0.96) if primary else Color(0.14, 0.17, 0.20, 0.92)
-	)
-	sb.border_color = (
-		Color(0.68, 0.92, 0.52, 0.95) if primary else Color(0.42, 0.46, 0.40, 0.85)
-	)
+	sb.bg_color = (Color(0.24, 0.42, 0.22, 0.96) if primary else Color(0.14, 0.17, 0.20, 0.92))
+	sb.border_color = (Color(0.68, 0.92, 0.52, 0.95) if primary else Color(0.42, 0.46, 0.40, 0.85))
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(4)
 	btn.add_theme_stylebox_override("normal", sb)

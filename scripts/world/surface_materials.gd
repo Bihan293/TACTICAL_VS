@@ -78,9 +78,7 @@ func _init(potato_mode: bool = false) -> void:
 	brick = _make_proc_textured(&"brick", Color.WHITE, 0.93, 0.0, 0.50, 1.2, potato_mode)
 	sandbag = _make_proc_textured(&"sandbag", Color.WHITE, 0.96, 0.0, 0.85, 1.05, potato_mode)
 	wood = _make_proc_textured(&"wood", Color.WHITE, 0.88, 0.0, 0.68, 1.0, potato_mode)
-	dirt = _make_proc_textured(
-		&"dirt", Color(0.96, 0.91, 0.80), 0.97, 0.0, 0.28, 0.9, potato_mode
-	)
+	dirt = _make_proc_textured(&"dirt", Color(0.96, 0.91, 0.80), 0.97, 0.0, 0.28, 0.9, potato_mode)
 	grass_dry = _make_proc_textured(
 		&"dirt", Color(0.64, 0.68, 0.48), 0.98, 0.0, 0.22, 0.8, potato_mode
 	)

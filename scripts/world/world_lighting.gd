@@ -29,9 +29,7 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = (
-		Environment.TONE_MAPPER_LINEAR if potato else Environment.TONE_MAPPER_ACES
-	)
+	env.tonemap_mode = (Environment.TONE_MAPPER_LINEAR if potato else Environment.TONE_MAPPER_ACES)
 	env.fog_enabled = true
 	env.adjustment_enabled = not potato
 	env.adjustment_contrast = 1.08
