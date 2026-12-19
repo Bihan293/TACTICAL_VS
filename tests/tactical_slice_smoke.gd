@@ -59,9 +59,13 @@ func _check_camera_and_touch_look(world: Node, failures: Array[String]) -> void:
 	var player: Node3D = world.get("player") as Node3D
 	var cam_rig: Node3D = player.get("camera_rig") as Node3D
 	var cam: Camera3D = cam_rig.get("camera") as Camera3D
-	var eye_y: float = cam.global_position.y
-	if eye_y < 1.45 or eye_y > 1.85:
-		failures.append("camera eye height wrong after settle: %.3f" % eye_y)
+	var eye_offset: float = cam.global_position.y - player.global_position.y
+	if absf(player.global_position.y - 2.0) > 0.15:
+		failures.append(
+			"player did not settle on BlueHQ terrain pad (y=2.0): %.3f" % player.global_position.y
+		)
+	if eye_offset < 1.45 or eye_offset > 1.85:
+		failures.append("camera eye height offset wrong after settle: %.3f" % eye_offset)
 
 	var yaw_before: float = player.rotation.y
 	var touch_down: InputEventScreenTouch = InputEventScreenTouch.new()
