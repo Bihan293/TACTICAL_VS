@@ -1,6 +1,7 @@
 extends SceneTree
 
 ## Headless integration smoke test for the full TACTICAL VS vertical slice.
+## Avoids direct autoload references at parse time so Godot --script loads it cleanly.
 ## Run: godot --headless --path . --script res://tests/tactical_slice_smoke.gd
 
 
@@ -16,37 +17,61 @@ func _run() -> void:
 		quit(1)
 		return
 
-	var world: MainScene = packed.instantiate() as MainScene
+	var game_node: Node = root.get_node_or_null("/root/Game")
+	if game_node == null:
+		push_error("[SliceSmoke] Autoload /root/Game is missing")
+		quit(1)
+		return
+
+	var world: Node = packed.instantiate()
+	if world == null:
+		push_error("[SliceSmoke] Failed to instantiate tactical_slice.tscn")
+		quit(1)
+		return
+
 	root.add_child(world)
 	await process_frame
 	await physics_frame
 
-	if world.cover_registry.count() < 8:
-		failures.append("too few cover points: %d" % world.cover_registry.count())
-	if world.bot_director.total_count() != 6:
-		failures.append("expected 6 squad bots, got %d" % world.bot_director.total_count())
-	if world.projectile_pool.capacity() != Game.MAX_POOL_PROJECTILES:
+	var cover_reg: Node = world.get("cover_registry") as Node
+	var bot_dir: Node = world.get("bot_director") as Node
+	var proj_pool: Node = world.get("projectile_pool") as Node
+	var builder: Node = world.get("world_builder") as Node
+	var player: Node = world.get("player") as Node
+	var weapons: Node = world.get("weapon_system") as Node
+	var battle: Node = world.get("battle_director") as Node
+
+	if cover_reg == null or int(cover_reg.call("count")) < 8:
+		failures.append("too few cover points")
+	if bot_dir == null or int(bot_dir.call("total_count")) != 6:
+		failures.append("expected 6 squad bots")
+	var max_proj: int = int(game_node.get("MAX_POOL_PROJECTILES"))
+	if proj_pool == null or int(proj_pool.call("capacity")) != max_proj:
 		failures.append("projectile pool capacity mismatch")
-	if world.world_builder.destructibles.size() < 4:
+	if builder == null or (builder.get("destructibles") as Array).size() < 4:
 		failures.append("expected destructible cover pieces")
-	if world.player == null or world.player.camera_rig == null:
+	if player == null or player.get("camera_rig") == null:
 		failures.append("player camera rig missing")
-	if world.weapon_system.get_current_weapon() == null:
+	if weapons == null or weapons.call("get_current_weapon") == null:
 		failures.append("active weapon data missing")
 
-	# Verify combat mechanics: weapon fire, grenade, damage/headshot, artillery, restart
-	var first_bot: BotAgent = world.bot_director.bots[0]
-	var killed: bool = first_bot.apply_damage(120.0, first_bot.global_position, world.player, true)
-	if not killed or not first_bot.is_dead:
-		failures.append("headshot damage did not eliminate bot")
-	if world.bot_director.alive_count() != 5:
-		failures.append("alive count did not drop to 5 after kill")
+	if bot_dir != null and player != null:
+		var bots: Array = bot_dir.get("bots") as Array
+		if not bots.is_empty():
+			var first_bot: Node3D = bots[0] as Node3D
+			var killed: bool = bool(
+				first_bot.call("apply_damage", 120.0, first_bot.global_position, player, true)
+			)
+			if not killed or not bool(first_bot.get("is_dead")):
+				failures.append("headshot damage did not eliminate bot")
+			if int(bot_dir.call("alive_count")) != 5:
+				failures.append("alive count did not drop to 5 after kill")
 
-	world.restart_match()
+	world.call("restart_match")
 	await process_frame
-	if world.bot_director.alive_count() != 6:
+	if bot_dir != null and int(bot_dir.call("alive_count")) != 6:
 		failures.append("restart did not restore full bot squad")
-	if world.battle_director.match_state != Game.MatchState.ACTIVE:
+	if battle != null and int(battle.get("match_state")) != 0:
 		failures.append("restart did not reset match state")
 
 	if failures.is_empty():
