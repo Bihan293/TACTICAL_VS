@@ -67,15 +67,18 @@ func configure_match(mode: MatchConfig.GameMode, map_def: Dictionary) -> void:
 	var raw_sectors: Array = map_def.get("sectors", []) as Array
 	for item in raw_sectors:
 		var s: Dictionary = item as Dictionary
-		sectors.append(
-			{
-				"id": str(s["id"]),
-				"label": str(s["label"]),
-				"pos": s["pos"] as Vector3,
-				"radius": float(s["radius"]),
-				"progress": 0.0,
-				"captured": false,
-			}
+		(
+			sectors
+			. append(
+				{
+					"id": str(s["id"]),
+					"label": str(s["label"]),
+					"pos": s["pos"] as Vector3,
+					"radius": float(s["radius"]),
+					"progress": 0.0,
+					"captured": false,
+				}
+			)
 		)
 	reset_match()
 

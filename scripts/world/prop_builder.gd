@@ -142,61 +142,113 @@ func add_vehicle(node_name: String, kind: String, pos: Vector3, rot_y_deg: float
 	match kind:
 		"hummer":
 			add_glb_prop(
-				node_name, "vehicles/hummer.glb", pos, rot_y_deg,
-				Vector3(2.35, 2.0, 4.9), 1.0, Game.SURFACE_METAL
+				node_name,
+				"vehicles/hummer.glb",
+				pos,
+				rot_y_deg,
+				Vector3(2.35, 2.0, 4.9),
+				1.0,
+				Game.SURFACE_METAL
 			)
 		"sedan":
 			add_glb_prop(
-				node_name, "vehicles/car_sedan.glb", pos, rot_y_deg,
-				Vector3(2.0, 1.6, 4.6), 0.8, Game.SURFACE_METAL
+				node_name,
+				"vehicles/car_sedan.glb",
+				pos,
+				rot_y_deg,
+				Vector3(2.0, 1.6, 4.6),
+				0.8,
+				Game.SURFACE_METAL
 			)
 		"hatchback":
 			add_glb_prop(
-				node_name, "vehicles/car_hatchback.glb", pos, rot_y_deg,
-				Vector3(1.95, 1.6, 4.2), 0.8, Game.SURFACE_METAL
+				node_name,
+				"vehicles/car_hatchback.glb",
+				pos,
+				rot_y_deg,
+				Vector3(1.95, 1.6, 4.2),
+				0.8,
+				Game.SURFACE_METAL
 			)
 		"van":
 			add_glb_prop(
-				node_name, "vehicles/van.glb", pos, rot_y_deg,
-				Vector3(2.1, 2.0, 5.0), 1.0, Game.SURFACE_METAL
+				node_name,
+				"vehicles/van.glb",
+				pos,
+				rot_y_deg,
+				Vector3(2.1, 2.0, 5.0),
+				1.0,
+				Game.SURFACE_METAL
 			)
 		"burned_van":
 			add_glb_prop(
-				node_name, "vehicles/car_burned_van.glb", pos + Vector3(0, -0.06, 0), rot_y_deg,
-				Vector3(2.1, 1.9, 5.0), 0.95, Game.SURFACE_METAL
+				node_name,
+				"vehicles/car_burned_van.glb",
+				pos + Vector3(0, -0.06, 0),
+				rot_y_deg,
+				Vector3(2.1, 1.9, 5.0),
+				0.95,
+				Game.SURFACE_METAL
 			)
 		_:
 			add_glb_prop(
-				node_name, "vehicles/car_burned.glb", pos + Vector3(0, -0.06, 0), rot_y_deg,
-				Vector3(2.0, 1.55, 4.6), 0.78, Game.SURFACE_METAL
+				node_name,
+				"vehicles/car_burned.glb",
+				pos + Vector3(0, -0.06, 0),
+				rot_y_deg,
+				Vector3(2.0, 1.55, 4.6),
+				0.78,
+				Game.SURFACE_METAL
 			)
 
 
 func add_sandbag_wall(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/sandbag_wall.glb", pos, rot_y_deg,
-		Vector3(3.0, 1.15, 0.95), 0.58, Game.SURFACE_SAND
+		node_name,
+		"props/sandbag_wall.glb",
+		pos,
+		rot_y_deg,
+		Vector3(3.0, 1.15, 0.95),
+		0.58,
+		Game.SURFACE_SAND
 	)
 
 
 func add_jersey_barrier(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/barrier_jersey.glb", pos, rot_y_deg,
-		Vector3(3.1, 1.05, 0.85), 0.52, Game.SURFACE_CONCRETE
+		node_name,
+		"props/barrier_jersey.glb",
+		pos,
+		rot_y_deg,
+		Vector3(3.1, 1.05, 0.85),
+		0.52,
+		Game.SURFACE_CONCRETE
 	)
 
 
 func add_road_block(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/road_block.glb", pos, rot_y_deg,
-		Vector3(2.5, 0.85, 0.75), 0.42, Game.SURFACE_CONCRETE
+		node_name,
+		"props/road_block.glb",
+		pos,
+		rot_y_deg,
+		Vector3(2.5, 0.85, 0.75),
+		0.42,
+		Game.SURFACE_CONCRETE
 	)
 
 
 func add_tank_trap(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/tank_trap.glb", pos, rot_y_deg,
-		Vector3(1.3, 1.3, 1.3), 0.65, Game.SURFACE_METAL, false, 95.0
+		node_name,
+		"props/tank_trap.glb",
+		pos,
+		rot_y_deg,
+		Vector3(1.3, 1.3, 1.3),
+		0.65,
+		Game.SURFACE_METAL,
+		false,
+		95.0
 	)
 
 
@@ -205,37 +257,72 @@ func add_barrel(node_name: String, variant: String, pos: Vector3) -> void:
 	if variant != "red":
 		path = "props/barrel_%s.glb" % variant
 	add_glb_prop(
-		node_name, path, pos, randf() * 360.0,
-		Vector3(0.62, 0.90, 0.62), 0.45, Game.SURFACE_METAL, false, 80.0
+		node_name,
+		path,
+		pos,
+		randf() * 360.0,
+		Vector3(0.62, 0.90, 0.62),
+		0.45,
+		Game.SURFACE_METAL,
+		false,
+		80.0
 	)
 
 
 func add_lamp(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/street_lamp.glb", pos, rot_y_deg,
-		Vector3(0.35, 6.8, 0.35), 3.4, Game.SURFACE_METAL, false, 110.0
+		node_name,
+		"props/street_lamp.glb",
+		pos,
+		rot_y_deg,
+		Vector3(0.35, 6.8, 0.35),
+		3.4,
+		Game.SURFACE_METAL,
+		false,
+		110.0
 	)
 
 
 func add_tree(node_name: String, dead: bool, pos: Vector3, rot_y_deg: float) -> void:
 	var path: String = "props/tree_dead.glb" if dead else "props/tree_pine.glb"
 	add_glb_prop(
-		node_name, path, pos, rot_y_deg,
-		Vector3(0.65, 4.5, 0.65), 2.25, Game.SURFACE_WOOD, false, 120.0
+		node_name,
+		path,
+		pos,
+		rot_y_deg,
+		Vector3(0.65, 4.5, 0.65),
+		2.25,
+		Game.SURFACE_WOOD,
+		false,
+		120.0
 	)
 
 
 func add_rubble(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/rubble_pile.glb", pos, rot_y_deg,
-		Vector3(3.2, 0.9, 3.2), 0.45, Game.SURFACE_CONCRETE, false, 90.0
+		node_name,
+		"props/rubble_pile.glb",
+		pos,
+		rot_y_deg,
+		Vector3(3.2, 0.9, 3.2),
+		0.45,
+		Game.SURFACE_CONCRETE,
+		false,
+		90.0
 	)
 
 
 func add_ammo_box(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 	add_glb_prop(
-		node_name, "props/ammo_box.glb", pos, rot_y_deg,
-		Vector3.ZERO, 0.0, Game.SURFACE_METAL, false, 50.0
+		node_name,
+		"props/ammo_box.glb",
+		pos,
+		rot_y_deg,
+		Vector3.ZERO,
+		0.0,
+		Game.SURFACE_METAL,
+		false,
+		50.0
 	)
 
 

@@ -141,8 +141,13 @@ func _draw_tactical_overlay() -> void:
 	var map_w: float = _overlay.size.x - 310.0
 	if _font != null:
 		_overlay.draw_string(
-			_font, Vector2(22, 32), "%s  |  %s" % [_config.map_name(), _config.mode_name()],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.96, 0.92, 0.78, 0.95)
+			_font,
+			Vector2(22, 32),
+			"%s  |  %s" % [_config.map_name(), _config.mode_name()],
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			18,
+			Color(0.96, 0.92, 0.78, 0.95)
 		)
 
 	# Draw tactical sectors A / B / C
@@ -158,11 +163,11 @@ func _draw_tactical_overlay() -> void:
 	# Draw live friendly/enemy intel
 	if _bot_director != null:
 		var intel: Dictionary = _bot_director.get_all_positions()
-		for apos in (intel["allies"] as Array):
+		for apos in intel["allies"] as Array:
 			var p2: Vector2 = _map_camera.unproject_position(apos as Vector3)
 			if p2.x <= map_w:
 				_overlay.draw_circle(p2, 6.0, Color(0.22, 0.68, 1.0, 0.95))
-		for epos in (intel["enemies"] as Array):
+		for epos in intel["enemies"] as Array:
 			var e2: Vector2 = _map_camera.unproject_position(epos as Vector3)
 			if e2.x <= map_w:
 				_overlay.draw_circle(e2, 5.5, Color(0.96, 0.26, 0.22, 0.80))
@@ -172,7 +177,7 @@ func _draw_tactical_overlay() -> void:
 	for i in range(deploys.size()):
 		var d: Dictionary = deploys[i] as Dictionary
 		var dp: Vector2 = _map_camera.unproject_position(d["pos"] as Vector3)
-		var selected: bool = (i == _config.deploy_index)
+		var selected: bool = i == _config.deploy_index
 		var col: Color = Color(0.32, 0.95, 0.44) if selected else Color(0.26, 0.68, 0.34)
 		var pin_r: float = 14.0 if selected else 11.0
 		_overlay.draw_circle(dp, pin_r, Color(col.r, col.g, col.b, 0.38))
@@ -238,9 +243,10 @@ func _refresh_loadout() -> void:
 	var s_name: String = WeaponCatalog.get_by_id(_config.sidearm_weapon_id).display_name
 	_primary_btn.text = "PRIMARY: %s" % p_name
 	_sidearm_btn.text = "SIDEARM: %s" % s_name
-	_gear_lbl.text = "FRAGS: %d  |  SMOKE: %d  |  MED: %d" % [
-		int(stats["frags"]), int(stats["smokes"]), int(stats["bandages"])
-	]
+	_gear_lbl.text = (
+		"FRAGS: %d  |  SMOKE: %d  |  MED: %d"
+		% [int(stats["frags"]), int(stats["smokes"]), int(stats["bandages"])]
+	)
 	var deploys: Array = _map_def.get("deploy_points", []) as Array
 	if not deploys.is_empty():
 		var idx: int = clampi(_config.deploy_index, 0, deploys.size() - 1)

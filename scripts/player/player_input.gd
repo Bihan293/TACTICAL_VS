@@ -62,9 +62,12 @@ func poll_frame_state() -> Vector2:
 		kb_move = kb_move.normalized()
 
 	move_vector = _touch_move if _touch_move.length_squared() > 0.005 else kb_move
-	firing = _touch_fire or (
-		Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	firing = (
+		_touch_fire
+		or (
+			Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+			and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		)
 	)
 	ads_held = _touch_ads or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	sprinting = _touch_sprint or Input.is_physical_key_pressed(KEY_SHIFT)

@@ -97,12 +97,7 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(
-		player,
-		weapon_system,
-		audio_director,
-		restart_match,
-		open_deploy_from_game,
-		return_to_menu
+		player, weapon_system, audio_director, restart_match, open_deploy_from_game, return_to_menu
 	)
 	hud.set_hud_scale(config.hud_scale)
 
@@ -130,8 +125,10 @@ func _ready() -> void:
 
 	_set_flow(Game.AppFlow.MENU)
 	print(
-		"[TACTICAL VS] READY | flow=MENU maps=3 glbs=%d proj_pool=%d"
-		% [AssetLibrary.ALL_MODELS.size(), projectile_pool.capacity()]
+		(
+			"[TACTICAL VS] READY | flow=MENU maps=3 glbs=%d proj_pool=%d"
+			% [AssetLibrary.ALL_MODELS.size(), projectile_pool.capacity()]
+		)
 	)
 
 
@@ -209,9 +206,9 @@ func _run_loading_sequence() -> void:
 	_current_map_def = world_builder.build_map(cover_registry, config.map_id, config.quality)
 	lighting.apply_preset(config.time_of_day, config.quality)
 
-	loading_screen.set_progress(0.80, "Deploying squads (%d vs %d)..." % [
-		config.ally_count + 1, config.enemy_count
-	])
+	loading_screen.set_progress(
+		0.80, "Deploying squads (%d vs %d)..." % [config.ally_count + 1, config.enemy_count]
+	)
 	await get_tree().process_frame
 	bot_director.setup(cover_registry, player, projectile_pool, config, _current_map_def)
 	battle_director.configure_match(config.game_mode, _current_map_def)

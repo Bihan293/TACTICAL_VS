@@ -53,8 +53,12 @@ func _clear_world() -> void:
 
 func _build_ground_and_perimeter() -> void:
 	_props.add_solid_box(
-		"Ground", Vector3(0.0, -0.5, 0.0), Vector3(106.0, 1.0, 106.0),
-		_mats.asphalt, Game.SURFACE_ASPHALT, false
+		"Ground",
+		Vector3(0.0, -0.5, 0.0),
+		Vector3(106.0, 1.0, 106.0),
+		_mats.asphalt,
+		Game.SURFACE_ASPHALT,
+		false
 	)
 	_props.add_visual_box(
 		"SidewalkW", Vector3(-16.0, 0.05, 0.0), Vector3(16.0, 0.10, 92.0), _mats.dirt
@@ -70,20 +74,36 @@ func _build_ground_and_perimeter() -> void:
 			_mats.road_paint
 		)
 	_props.add_solid_box(
-		"WallN", Vector3(0.0, 2.8, -50.0), Vector3(102.0, 5.6, 2.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE, false
+		"WallN",
+		Vector3(0.0, 2.8, -50.0),
+		Vector3(102.0, 5.6, 2.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE,
+		false
 	)
 	_props.add_solid_box(
-		"WallS", Vector3(0.0, 2.8, 50.0), Vector3(102.0, 5.6, 2.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE, false
+		"WallS",
+		Vector3(0.0, 2.8, 50.0),
+		Vector3(102.0, 5.6, 2.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE,
+		false
 	)
 	_props.add_solid_box(
-		"WallE", Vector3(50.0, 2.8, 0.0), Vector3(2.0, 5.6, 102.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE, false
+		"WallE",
+		Vector3(50.0, 2.8, 0.0),
+		Vector3(2.0, 5.6, 102.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE,
+		false
 	)
 	_props.add_solid_box(
-		"WallW", Vector3(-50.0, 2.8, 0.0), Vector3(2.0, 5.6, 102.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE, false
+		"WallW",
+		Vector3(-50.0, 2.8, 0.0),
+		Vector3(2.0, 5.6, 102.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE,
+		false
 	)
 	_props.add_distant_skyline()
 
