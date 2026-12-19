@@ -368,9 +368,7 @@ func _add_child_box(
 
 
 func _add_cover_sandbag(node_name: String, pos: Vector3, size: Vector3, rot_y: float) -> void:
-	var body: StaticBody3D = _add_box(
-		node_name, pos, size, _mats.sandbag, Game.SURFACE_SAND, true
-	)
+	var body: StaticBody3D = _add_box(node_name, pos, size, _mats.sandbag, Game.SURFACE_SAND, true)
 	body.rotation_degrees = Vector3(0.0, rot_y, 0.0)
 	if _cover_registry != null and pos.z < 20.0:
 		var back_dir: Vector3 = Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, deg_to_rad(rot_y))

@@ -76,12 +76,15 @@ func request_artillery(center: Vector3, radius: float) -> void:
 			0.0,
 			randf_range(-radius * 0.45, radius * 0.45)
 		)
-		_pending_shells.append(
-			{
-				"pos": center + offset,
-				"radius": radius * 0.85,
-				"delay": 1.35 + float(i) * 0.65,
-			}
+		(
+			_pending_shells
+			. append(
+				{
+					"pos": center + offset,
+					"radius": radius * 0.85,
+					"delay": 1.35 + float(i) * 0.65,
+				}
+			)
 		)
 
 

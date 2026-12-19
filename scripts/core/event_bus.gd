@@ -33,4 +33,4 @@ signal match_ended(victory: bool, kills: int, headshots: int, elapsed_sec: float
 signal footstep_emitted(position: Vector3, surface: StringName, is_player: bool, intensity: float)
 signal explosion_occurred(position: Vector3, radius: float)
 signal reload_stage_sound(stage: StringName)
-signal dry_fire_triggered()
+signal dry_fire_triggered

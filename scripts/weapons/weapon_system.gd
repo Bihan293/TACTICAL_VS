@@ -24,10 +24,7 @@ var _targets_provider: Callable
 
 
 func setup(
-	camera: Camera3D,
-	projectile_pool: ObjectPool,
-	effects: EffectsPool,
-	targets_provider: Callable
+	camera: Camera3D, projectile_pool: ObjectPool, effects: EffectsPool, targets_provider: Callable
 ) -> void:
 	_projectile_pool = projectile_pool
 	_effects = effects
@@ -167,10 +164,13 @@ func _try_fire(player: PlayerController) -> void:
 	if player.stance == PlayerController.Stance.PRONE:
 		spread *= 0.55
 	var dir: Vector3 = (
-		forward
-		+ cam.global_transform.basis.x * randf_range(-spread, spread)
-		+ cam.global_transform.basis.y * randf_range(-spread, spread)
-	).normalized()
+		(
+			forward
+			+ cam.global_transform.basis.x * randf_range(-spread, spread)
+			+ cam.global_transform.basis.y * randf_range(-spread, spread)
+		)
+		. normalized()
+	)
 
 	var muzzle_pos: Vector3 = viewmodel.muzzle_point.global_position
 	var shot_origin: Vector3 = cam.global_position + forward * 0.45
@@ -245,6 +245,9 @@ func _emit_state() -> void:
 	var data: WeaponData = _weapons[_current_index]
 	var mode_str: String = "AUTO" if _auto_mode[_current_index] else "SEMI"
 	EventBus.weapon_state_changed.emit(
-		data.display_name, _mag_ammo[_current_index], _reserve_ammo[_current_index],
-		mode_str, _is_reloading
+		data.display_name,
+		_mag_ammo[_current_index],
+		_reserve_ammo[_current_index],
+		mode_str,
+		_is_reloading
 	)

@@ -65,10 +65,7 @@ func _process(delta: float) -> void:
 
 
 func setup(
-	player: PlayerController,
-	weapons: WeaponSystem,
-	audio: AudioDirector,
-	on_restart: Callable
+	player: PlayerController, weapons: WeaponSystem, audio: AudioDirector, on_restart: Callable
 ) -> void:
 	_player = player
 	_weapons = weapons
@@ -273,9 +270,9 @@ func _on_match_ended(victory: bool, kills: int, headshots: int, elapsed_sec: flo
 	if _touch != null:
 		_touch.visible = false
 	_end_title.text = "SECTOR CLEARED" if victory else "KIA"
-	_end_stats.text = "Kills: %d  |  Headshots: %d  |  Time: %.1fs" % [
-		kills, headshots, elapsed_sec
-	]
+	_end_stats.text = (
+		"Kills: %d  |  Headshots: %d  |  Time: %.1fs" % [kills, headshots, elapsed_sec]
+	)
 	_end_panel.visible = true
 
 

@@ -21,9 +21,7 @@ func _ready() -> void:
 	_impact_pool = _create_pool("ImpactPool", Game.MAX_POOL_IMPACTS, _make_impact_node)
 	_decal_pool = _create_pool("DecalPool", Game.MAX_POOL_DECALS, _make_decal_node)
 	_casing_pool = _create_pool("CasingPool", Game.MAX_POOL_CASINGS, _make_casing_node)
-	_explosion_pool = _create_pool(
-		"ExplosionPool", Game.MAX_POOL_EXPLOSIONS, _make_explosion_node
-	)
+	_explosion_pool = _create_pool("ExplosionPool", Game.MAX_POOL_EXPLOSIONS, _make_explosion_node)
 	_smoke_pool = _create_pool("SmokePool", Game.MAX_POOL_SMOKE, _make_smoke_node)
 	_build_muzzle_flash()
 	EventBus.bullet_impact.connect(_on_bullet_impact)
@@ -69,13 +67,16 @@ func spawn_smoke_cloud(world_pos: Vector3, radius: float = 4.2, duration: float 
 		return
 	item.global_position = world_pos + Vector3(0.0, 1.6, 0.0)
 	item.scale = Vector3.ONE * 0.4
-	_active_smoke.append(
-		{
-			"node": item,
-			"life": duration,
-			"max_life": duration,
-			"target_scale": radius,
-		}
+	(
+		_active_smoke
+		. append(
+			{
+				"node": item,
+				"life": duration,
+				"max_life": duration,
+				"target_scale": radius,
+			}
+		)
 	)
 
 

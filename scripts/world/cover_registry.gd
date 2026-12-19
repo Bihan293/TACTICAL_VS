@@ -9,14 +9,17 @@ var _points: Array[Dictionary] = []
 
 func register_cover(position: Vector3, cover_normal: Vector3, is_low: bool) -> void:
 	var id: int = _points.size()
-	_points.append(
-		{
-			"id": id,
-			"position": position,
-			"normal": cover_normal.normalized(),
-			"is_low": is_low,
-			"owner": null,
-		}
+	(
+		_points
+		. append(
+			{
+				"id": id,
+				"position": position,
+				"normal": cover_normal.normalized(),
+				"is_low": is_low,
+				"owner": null,
+			}
+		)
 	)
 	var area: Area3D = Area3D.new()
 	area.name = "Cover_%d" % id

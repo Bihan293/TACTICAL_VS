@@ -77,9 +77,7 @@ static func _make_gunshot(
 	return _make_wav(out)
 
 
-static func _make_snap(
-	duration: float, freq: float, gain: float, seed_val: int
-) -> AudioStreamWAV:
+static func _make_snap(duration: float, freq: float, gain: float, seed_val: int) -> AudioStreamWAV:
 	var count: int = int(duration * float(SAMPLE_RATE))
 	var out: PackedFloat32Array = PackedFloat32Array()
 	out.resize(count)

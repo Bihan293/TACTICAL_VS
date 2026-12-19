@@ -81,8 +81,10 @@ func _ready() -> void:
 	hud.setup(player, weapon_system, audio_director, restart_match)
 
 	print(
-		"[TACTICAL VS] READY | cover=%d bots=%d proj_pool=%d"
-		% [cover_registry.count(), bot_director.total_count(), projectile_pool.capacity()]
+		(
+			"[TACTICAL VS] READY | cover=%d bots=%d proj_pool=%d"
+			% [cover_registry.count(), bot_director.total_count(), projectile_pool.capacity()]
+		)
 	)
 
 

@@ -97,9 +97,7 @@ func _build_buttons() -> void:
 	_ads_btn = _make_btn("ADS", Vector2(1.0, 1.0), Vector2(-232, -118), Vector2(78, 70))
 	_ads_btn.pressed.connect(func() -> void: _toggle_ads())
 
-	var reload_btn: Button = _make_btn(
-		"R", Vector2(1.0, 1.0), Vector2(-114, -242), Vector2(68, 60)
-	)
+	var reload_btn: Button = _make_btn("R", Vector2(1.0, 1.0), Vector2(-114, -242), Vector2(68, 60))
 	reload_btn.pressed.connect(func() -> void: _trigger("trigger_reload"))
 
 	var crouch_btn: Button = _make_btn(
@@ -107,9 +105,7 @@ func _build_buttons() -> void:
 	)
 	crouch_btn.pressed.connect(func() -> void: _trigger("trigger_crouch"))
 
-	var prone_btn: Button = _make_btn(
-		"PR", Vector2(1.0, 1.0), Vector2(-304, -206), Vector2(66, 56)
-	)
+	var prone_btn: Button = _make_btn("PR", Vector2(1.0, 1.0), Vector2(-304, -206), Vector2(66, 56))
 	prone_btn.pressed.connect(func() -> void: _trigger("trigger_prone"))
 
 	var wpn_btn: Button = _make_btn("WPN", Vector2(1.0, 1.0), Vector2(-114, -314), Vector2(68, 54))
@@ -141,9 +137,7 @@ func _build_buttons() -> void:
 	lean_r.button_up.connect(func() -> void: _set_lean(0.0))
 
 
-func _make_btn(
-	label: String, anchor: Vector2, offset: Vector2, btn_size: Vector2
-) -> Button:
+func _make_btn(label: String, anchor: Vector2, offset: Vector2, btn_size: Vector2) -> Button:
 	var btn: Button = Button.new()
 	btn.text = label
 	btn.focus_mode = Control.FOCUS_NONE

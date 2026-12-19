@@ -168,7 +168,7 @@ func _apply_movement(delta: float) -> void:
 	var right: Vector3 = global_transform.basis.x
 	forward.y = 0.0
 	right.y = 0.0
-	var wish_dir: Vector3 = (forward.normalized() * input_vec.y + right.normalized() * input_vec.x)
+	var wish_dir: Vector3 = forward.normalized() * input_vec.y + right.normalized() * input_vec.x
 	if wish_dir.length_squared() > 1.0:
 		wish_dir = wish_dir.normalized()
 
@@ -240,13 +240,17 @@ func _update_weapon_and_actions(delta: float) -> void:
 	if grenade_system != null:
 		if input_hub.throw_frag_pressed:
 			grenade_system.call(
-				"throw_grenade", camera_rig.camera.global_position,
-				-camera_rig.camera.global_transform.basis.z, false
+				"throw_grenade",
+				camera_rig.camera.global_position,
+				-camera_rig.camera.global_transform.basis.z,
+				false
 			)
 		elif input_hub.throw_smoke_pressed:
 			grenade_system.call(
-				"throw_grenade", camera_rig.camera.global_position,
-				-camera_rig.camera.global_transform.basis.z, true
+				"throw_grenade",
+				camera_rig.camera.global_position,
+				-camera_rig.camera.global_transform.basis.z,
+				true
 			)
 	if input_hub.artillery_pressed:
 		EventBus.artillery_strike_requested.emit(WorldBuilder.ARTILLERY_TARGET, 12.0)

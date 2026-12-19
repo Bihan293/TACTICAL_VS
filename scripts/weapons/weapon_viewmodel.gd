@@ -71,11 +71,7 @@ func set_reload_state(active: bool, progress: float) -> void:
 
 
 func update_motion(
-	delta: float,
-	ads_factor: float,
-	sprinting: bool,
-	speed_ratio: float,
-	look_delta: Vector2
+	delta: float, ads_factor: float, sprinting: bool, speed_ratio: float, look_delta: Vector2
 ) -> void:
 	_kick_z = lerpf(_kick_z, 0.0, clampf(delta * 16.0, 0.0, 1.0))
 	_kick_pitch = lerpf(_kick_pitch, 0.0, clampf(delta * 14.0, 0.0, 1.0))
@@ -83,8 +79,7 @@ func update_motion(
 	_draw_timer = maxf(0.0, _draw_timer - delta)
 
 	var target_sway: Vector2 = Vector2(
-		clampf(-look_delta.x * 0.45, -0.025, 0.025),
-		clampf(look_delta.y * 0.45, -0.025, 0.025)
+		clampf(-look_delta.x * 0.45, -0.025, 0.025), clampf(look_delta.y * 0.45, -0.025, 0.025)
 	)
 	_sway_pos = _sway_pos.lerp(target_sway, clampf(delta * 10.0, 0.0, 1.0))
 
@@ -113,8 +108,9 @@ func update_motion(
 		_mag_mesh.position.y = -0.08
 
 	var draw_dip: float = (_draw_timer / 0.24) * -0.18
-	var target_pos: Vector3 = base_pos + Vector3(
-		_sway_pos.x + bob_x, _sway_pos.y - bob_y + reload_dip + draw_dip, _kick_z
+	var target_pos: Vector3 = (
+		base_pos
+		+ Vector3(_sway_pos.x + bob_x, _sway_pos.y - bob_y + reload_dip + draw_dip, _kick_z)
 	)
 	var target_rot: Vector3 = base_rot + Vector3(_kick_pitch, 0.0, reload_roll)
 	_gun_root.position = _gun_root.position.lerp(target_pos, clampf(delta * 18.0, 0.0, 1.0))
@@ -132,9 +128,7 @@ func _build_rifle(
 	barrel_len: float
 ) -> void:
 	_add_part("Receiver", Vector3(0.0, 0.0, -0.05), Vector3(0.056, 0.072, 0.30), body_mat)
-	_add_part(
-		"Handguard", Vector3(0.0, 0.005, -0.27), Vector3(0.048, 0.056, 0.22), accent_mat
-	)
+	_add_part("Handguard", Vector3(0.0, 0.005, -0.27), Vector3(0.048, 0.056, 0.22), accent_mat)
 	_add_part(
 		"Barrel",
 		Vector3(0.0, 0.014, -0.20 - barrel_len * 0.5),
@@ -158,12 +152,18 @@ func _build_rifle(
 	# Gloved hands and sleeves
 	_add_part("RightHand", Vector3(0.0, -0.09, 0.05), Vector3(0.068, 0.075, 0.095), glove_mat)
 	_add_part(
-		"RightArm", Vector3(0.09, -0.15, 0.24), Vector3(0.076, 0.076, 0.34), sleeve_mat,
+		"RightArm",
+		Vector3(0.09, -0.15, 0.24),
+		Vector3(0.076, 0.076, 0.34),
+		sleeve_mat,
 		Vector3(deg_to_rad(14.0), deg_to_rad(-18.0), 0.0)
 	)
 	_add_part("LeftHand", Vector3(-0.01, -0.025, -0.25), Vector3(0.072, 0.068, 0.095), glove_mat)
 	_add_part(
-		"LeftArm", Vector3(-0.14, -0.12, -0.02), Vector3(0.078, 0.078, 0.36), sleeve_mat,
+		"LeftArm",
+		Vector3(-0.14, -0.12, -0.02),
+		Vector3(0.078, 0.078, 0.36),
+		sleeve_mat,
 		Vector3(deg_to_rad(12.0), deg_to_rad(28.0), 0.0)
 	)
 	muzzle_point.position = Vector3(0.0, 0.015, -0.22 - barrel_len)
@@ -195,7 +195,10 @@ func _build_pistol(
 	_add_part("FrontDot", Vector3(0.0, 0.044, -0.145), Vector3(0.006, 0.006, 0.006), dot_mat)
 	_add_part("Hands", Vector3(0.0, -0.075, 0.025), Vector3(0.078, 0.076, 0.09), glove_mat)
 	_add_part(
-		"RightArm", Vector3(0.08, -0.14, 0.20), Vector3(0.072, 0.072, 0.30), sleeve_mat,
+		"RightArm",
+		Vector3(0.08, -0.14, 0.20),
+		Vector3(0.072, 0.072, 0.30),
+		sleeve_mat,
 		Vector3(deg_to_rad(14.0), deg_to_rad(-18.0), 0.0)
 	)
 	muzzle_point.position = Vector3(0.0, 0.022, -0.17 - barrel_len * 0.5)
