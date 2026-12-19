@@ -96,7 +96,7 @@ func setup(
 		bot.configure_difficulty(dmg_scale, spread_scale, use_shadows)
 		add_child(bot)
 		var slot: float = float(i) * (Game.AI_TICK_INTERVAL / float(total_bots))
-		bot.set_identity(
+		bot.configure_identity(
 			ENEMY_NAMES[i % ENEMY_NAMES.size()], _role_short(role_i), slot, _smoke_registry
 		)
 		bot.setup(
@@ -122,7 +122,7 @@ func setup(
 		var slot_a: float = (
 			float(config.enemy_count + j) * (Game.AI_TICK_INTERVAL / float(total_bots))
 		)
-		ally.set_identity(
+		ally.configure_identity(
 			ALLY_NAMES[j % ALLY_NAMES.size()], _role_short(arole), slot_a, _smoke_registry
 		)
 		ally.setup(

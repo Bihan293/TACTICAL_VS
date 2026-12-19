@@ -226,7 +226,7 @@ func _build_right_column() -> VBoxContainer:
 		var btn_s: Button = _make_btn(str(s["label"]), 220, 42, false)
 		btn_s.pressed.connect(_on_sidearm_selected.bind(sid))
 		col.add_child(btn_s)
-		_buttons["side_%s" % str(sid)] = btn
+		_buttons["side_%s" % str(sid)] = btn_s
 
 	col.add_child(_make_section("GEAR PACK"))
 	var packs: Array[Dictionary] = [
@@ -239,7 +239,7 @@ func _build_right_column() -> VBoxContainer:
 		var btn_g: Button = _make_btn(str(g["label"]), 220, 40, false)
 		btn_g.pressed.connect(_on_gear_selected.bind(gid))
 		col.add_child(btn_g)
-		_buttons["gear_%d" % int(gid)] = btn
+		_buttons["gear_%d" % int(gid)] = btn_g
 	return col
 
 

@@ -121,7 +121,7 @@ func configure_difficulty(dmg_scale: float, spread_scale: float, cast_shadow: bo
 	_cast_shadow = cast_shadow
 
 
-func set_identity(
+func configure_identity(
 	nick: String, role_txt: String, stagger_offset: float, smoke_registry: SmokeRegistry
 ) -> void:
 	display_name = nick
