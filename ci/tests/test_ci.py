@@ -8,10 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ci import build_info
+from ci import build_info, release_metadata
 from ci import configure_godot_android as configure
 from ci import generate_export_preset as preset
-from ci import release_metadata
 
 
 class BuildInfoTests(unittest.TestCase):
@@ -80,9 +79,11 @@ class BuildInfoTests(unittest.TestCase):
         self.assertEqual(build_info.dev_release_tag("0.1.0", 42), "v0.1.42")
         self.assertEqual(build_info.dev_release_tag("0.1", 42), "v0.1.42")
         for project_version in ("", "1", "v0.1.0", "01.2.0", "0.01.0"):
-            with self.subTest(project_version=project_version):
-                with self.assertRaises(ValueError):
-                    build_info.dev_release_tag(project_version, 1)
+            with (
+                self.subTest(project_version=project_version),
+                self.assertRaises(ValueError),
+            ):
+                build_info.dev_release_tag(project_version, 1)
         with self.assertRaises(ValueError):
             build_info.dev_release_tag("0.1.0", 0)
 
@@ -141,20 +142,22 @@ class BuildInfoTests(unittest.TestCase):
         self.assertIn("release_tag=v0.4.2", buffer.getvalue())
 
     def test_cli_rejects_bad_tag(self) -> None:
-        with contextlib.redirect_stderr(io.StringIO()):
-            with self.assertRaises(SystemExit) as context:
-                build_info.main(
-                    [
-                        "--project",
-                        str(_repo_root() / "project.godot"),
-                        "--ref-type",
-                        "tag",
-                        "--ref-name",
-                        "v1.0",
-                        "--run-number",
-                        "9",
-                    ]
-                )
+        with (
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as context,
+        ):
+            build_info.main(
+                [
+                    "--project",
+                    str(_repo_root() / "project.godot"),
+                    "--ref-type",
+                    "tag",
+                    "--ref-name",
+                    "v1.0",
+                    "--run-number",
+                    "9",
+                ]
+            )
         self.assertEqual(context.exception.code, 1)
 
 
@@ -379,35 +382,37 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn("prerelease=false", buffer.getvalue())
 
     def test_cli_rejects_invalid_is_release(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with contextlib.redirect_stderr(io.StringIO()):
-                with self.assertRaises(SystemExit) as context:
-                    release_metadata.main(
-                        [
-                            "--is-release",
-                            "yes",
-                            "--release-tag",
-                            "v1.2.3",
-                            "--release-name",
-                            "TACTICAL VS v1.2.3",
-                            "--prerelease",
-                            "false",
-                            "--make-latest",
-                            "true",
-                            "--version-name",
-                            "1.2.3",
-                            "--version-code",
-                            "1",
-                            "--apk-filename",
-                            "TACTICAL_VS.apk",
-                            "--commit-sha",
-                            "deadbeef",
-                            "--godot-version",
-                            "4.7.2",
-                            "--body-output",
-                            str(Path(tmp) / "body.md"),
-                        ]
-                    )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as context,
+        ):
+            release_metadata.main(
+                [
+                    "--is-release",
+                    "yes",
+                    "--release-tag",
+                    "v1.2.3",
+                    "--release-name",
+                    "TACTICAL VS v1.2.3",
+                    "--prerelease",
+                    "false",
+                    "--make-latest",
+                    "true",
+                    "--version-name",
+                    "1.2.3",
+                    "--version-code",
+                    "1",
+                    "--apk-filename",
+                    "TACTICAL_VS.apk",
+                    "--commit-sha",
+                    "deadbeef",
+                    "--godot-version",
+                    "4.7.2",
+                    "--body-output",
+                    str(Path(tmp) / "body.md"),
+                ]
+            )
         self.assertEqual(context.exception.code, 1)
 
 

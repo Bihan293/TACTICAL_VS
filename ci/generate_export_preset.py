@@ -103,8 +103,8 @@ def main(argv: list[str] | None = None) -> int:
         error_parser.exit(1, f"error: {error}\n")
 
     print(
-        "Wrote %s for TACTICAL VS %s (versionCode %d, package %s)"
-        % (args.output, args.version_name, args.version_code, args.package_name)
+        f"Wrote {args.output} for TACTICAL VS {args.version_name} "
+        f"(versionCode {args.version_code}, package {args.package_name})"
     )
     return 0
 

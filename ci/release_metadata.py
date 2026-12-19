@@ -80,12 +80,16 @@ def _release_body(
             [
                 f"## TACTICAL VS {tag}",
                 "",
-                "Подписанный release APK для Android (arm64-v8a, Vulkan / Mobile "
-                "renderer, Jolt Physics).",
+                (
+                    "Подписанный release APK для Android (arm64-v8a, Vulkan / Mobile "
+                    "renderer, Jolt Physics)."
+                ),
                 "",
                 "### Установка",
-                f"Скачайте **{apk_filename}** из раздела Assets ниже и установите на "
-                "устройство Android.",
+                (
+                    f"Скачайте **{apk_filename}** из раздела Assets ниже "
+                    "и установите на устройство Android."
+                ),
                 "",
                 "### Сборка",
                 f"- Версия: {version_name} (version code {version_code})",
@@ -116,15 +120,22 @@ def _dev_body(
             [
                 f"## TACTICAL VS {tag}",
                 "",
-                "Автоматическая debug-сборка из ветки main. Не для публикации в "
-                "Google Play.",
+                (
+                    "Автоматическая debug-сборка из ветки main. Не для публикации в "
+                    "Google Play."
+                ),
                 "",
                 "### Установка",
-                f"Скачайте **{apk_filename}** из раздела Assets ниже и установите на "
-                "Android.",
+                (
+                    f"Скачайте **{apk_filename}** из раздела Assets ниже "
+                    "и установите на Android."
+                ),
                 "",
-                "Debug-сборка подписана одноразовым debug-ключом CI. Чтобы установить "
-                "release-сборку поверх неё, сначала удалите dev-версию с устройства.",
+                (
+                    "Debug-сборка подписана одноразовым debug-ключом CI. "
+                    "Чтобы установить release-сборку поверх неё, сначала удалите "
+                    "dev-версию с устройства."
+                ),
                 "",
                 "### Сборка",
                 f"- Версия: {version_name} (version code {version_code})",
