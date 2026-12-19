@@ -259,7 +259,9 @@ func _select_nearest_target() -> Node3D:
 		if not (item is Node3D) or not is_instance_valid(item):
 			continue
 		var candidate: Node3D = item as Node3D
-		if bool(candidate.get("is_dead")):
+		if candidate is PlayerController and (candidate as PlayerController).health.is_dead:
+			continue
+		if candidate is BotAgent and (candidate as BotAgent).is_dead:
 			continue
 		var d: float = global_position.distance_squared_to(candidate.global_position)
 		if d < best_d:
