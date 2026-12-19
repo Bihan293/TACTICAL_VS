@@ -42,6 +42,46 @@ static func get_bullet_decal() -> ImageTexture:
 	return tex
 
 
+static func get_smoke_puff() -> ImageTexture:
+	var key: StringName = &"fx_smoke_puff"
+	if _cache.has(key):
+		return _cache[key] as ImageTexture
+	var img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var c: float = 31.5
+	for y in range(64):
+		for x in range(64):
+			var dx: float = (float(x) - c) / 30.0
+			var dy: float = (float(y) - c) / 30.0
+			var r: float = sqrt(dx * dx + dy * dy)
+			var wisp: float = _value_noise(x, y, 14, 131) * 0.28 + _hash(x, y, 149) * 0.08
+			var edge: float = clampf(1.0 - (r + (wisp - 0.14) * 0.8), 0.0, 1.0)
+			var alpha: float = edge * edge * (3.0 - 2.0 * edge)
+			var shade: float = clampf(0.76 + wisp * 0.35 - r * 0.22, 0.45, 0.96)
+			img.set_pixel(x, y, Color(shade, shade, shade * 0.98, alpha * 0.92))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+static func get_blood_splat() -> ImageTexture:
+	var key: StringName = &"fx_blood_splat"
+	if _cache.has(key):
+		return _cache[key] as ImageTexture
+	var img: Image = Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	var c: float = 23.5
+	for y in range(48):
+		for x in range(48):
+			var dx: float = (float(x) - c) / 21.0
+			var dy: float = (float(y) - c) / 21.0
+			var r: float = sqrt(dx * dx + dy * dy)
+			var n: float = _hash(x, y, 211) * 0.32
+			var alpha: float = clampf(1.0 - (r + n) * 1.15, 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.56 - r * 0.18, 0.05, 0.04, alpha * 0.90))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
 static func _build_pair(kind: StringName) -> Dictionary:
 	var height: PackedFloat32Array = PackedFloat32Array()
 	height.resize(TEX_SIZE * TEX_SIZE)

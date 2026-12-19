@@ -20,8 +20,15 @@ enum AppFlow {
 	SETUP,
 	LOADING,
 	DEPLOY,
+	LOADOUT,
 	PLAYING,
 	ENDED,
+}
+
+enum SectorOwner {
+	NEUTRAL,
+	BLUE,
+	RED,
 }
 
 # --- 3D physics layers (editor 1..10, code bit 0..9) ---------------------
@@ -78,11 +85,13 @@ const SURFACE_FLESH: StringName = &"flesh"
 const TARGET_FPS: int = 60
 const AI_TICK_HZ: float = 5.0
 const AI_TICK_INTERVAL: float = 0.2
-const WORLD_SIZE_M: float = 100.0
-const WORLD_HALF_EXTENT_M: float = 50.0
-const MAX_POOL_PROJECTILES: int = 96
-const MAX_POOL_IMPACTS: int = 48
+const WORLD_SIZE_M: float = 180.0
+const WORLD_HALF_EXTENT_M: float = 90.0
+const MAX_POOL_PROJECTILES: int = 112
+const MAX_POOL_IMPACTS: int = 64
 const MAX_POOL_DECALS: int = 64
 const MAX_POOL_CASINGS: int = 36
-const MAX_POOL_EXPLOSIONS: int = 8
-const MAX_POOL_SMOKE: int = 12
+const MAX_POOL_EXPLOSIONS: int = 10
+const MAX_POOL_SMOKE: int = 36
+const MAX_POOL_SPARKS: int = 64
+const MAX_POOL_SHOCKWAVES: int = 8

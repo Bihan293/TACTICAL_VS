@@ -1,23 +1,22 @@
 class_name DeployMapScreen
 extends CanvasLayer
 
-## Live top-down tactical Deploy & Loadout Map rendered over an orthographic
-## Camera3D above the actual GLB map. Players tap green deploy pins straight on
-## the map, choose Role / Primary / Sidearm, inspect sectors & allies, and hit
-## DEPLOY to insert directly into first-person combat.
+## Full-view top-down tactical Deploy Map for SECTOR VALLEY (180x180m).
+## Enforces fair dynamic spawning: ONLY BLUE HQ and sectors currently owned by
+## BLUE (and NOT contested) can be tapped to deploy. Loadout lives in its own
+## dedicated fullscreen LoadoutScreen with a 3D weapon preview.
 
 var _config: MatchConfig
 var _map_def: Dictionary = {}
 var _map_camera: Camera3D
 var _bot_director: BotDirector
+var _battle_director: BattleDirector
+var _spawn_system: SpawnSystem
 var _on_deploy: Callable
+var _on_loadout: Callable
 var _on_menu: Callable
 var _root: Control
 var _overlay: Control
-var _role_btn: Button
-var _primary_btn: Button
-var _sidearm_btn: Button
-var _gear_lbl: Label
 var _spawn_lbl: Label
 var _deploy_btn: Button
 var _font: Font
@@ -39,7 +38,7 @@ func _ready() -> void:
 	_overlay.gui_input.connect(_on_overlay_input)
 	_root.add_child(_overlay)
 
-	_build_side_panel()
+	_build_bottom_bar()
 
 
 func _process(_delta: float) -> void:
@@ -51,13 +50,19 @@ func setup(
 	config: MatchConfig,
 	map_camera: Camera3D,
 	bot_director: BotDirector,
+	battle_director: BattleDirector,
+	spawn_system: SpawnSystem,
 	on_deploy: Callable,
+	on_loadout: Callable,
 	on_menu: Callable
 ) -> void:
 	_config = config
 	_map_camera = map_camera
 	_bot_director = bot_director
+	_battle_director = battle_director
+	_spawn_system = spawn_system
 	_on_deploy = on_deploy
+	_on_loadout = on_loadout
 	_on_menu = on_menu
 
 
@@ -65,124 +70,122 @@ func open_screen(map_def: Dictionary, mid_match: bool) -> void:
 	_map_def = map_def
 	_is_mid_match = mid_match
 	_deploy_btn.text = "RESUME" if mid_match else "DEPLOY"
-	_refresh_loadout()
+	_ensure_valid_selection()
+	_refresh_status()
 	visible = true
 
 
-func _build_side_panel() -> void:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
-	panel.anchor_top = 0.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = -300.0
-	panel.offset_right = -14.0
-	panel.offset_top = 14.0
-	panel.offset_bottom = -14.0
-	panel.add_theme_stylebox_override("panel", _style(Color(0.04, 0.05, 0.07, 0.90)))
-	_root.add_child(panel)
+func _build_bottom_bar() -> void:
+	var bar: PanelContainer = PanelContainer.new()
+	bar.anchor_left = 0.0
+	bar.anchor_right = 1.0
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = 14.0
+	bar.offset_right = -14.0
+	bar.offset_top = -78.0
+	bar.offset_bottom = -12.0
+	bar.add_theme_stylebox_override("panel", _style(Color(0.04, 0.05, 0.07, 0.92)))
+	_root.add_child(bar)
 
-	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	panel.add_child(box)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	bar.add_child(row)
 
-	var hdr: Label = Label.new()
-	hdr.text = "TACTICAL LOADOUT"
-	hdr.add_theme_font_size_override("font_size", 20)
-	hdr.modulate = Color(0.92, 0.76, 0.32)
-	box.add_child(hdr)
+	var menu_btn: Button = _make_btn("MENU", Color(0.20, 0.18, 0.18), 110)
+	menu_btn.pressed.connect(func() -> void: _call_cb(_on_menu))
+	row.add_child(menu_btn)
 
-	_role_btn = _make_btn("", Color(0.14, 0.17, 0.21))
-	_role_btn.pressed.connect(func() -> void: _cycle_role())
-	box.add_child(_role_btn)
-
-	_primary_btn = _make_btn("", Color(0.14, 0.17, 0.21))
-	_primary_btn.pressed.connect(func() -> void: _cycle_primary())
-	box.add_child(_primary_btn)
-
-	_sidearm_btn = _make_btn("", Color(0.14, 0.17, 0.21))
-	_sidearm_btn.pressed.connect(func() -> void: _cycle_sidearm())
-	box.add_child(_sidearm_btn)
-
-	_gear_lbl = Label.new()
-	_gear_lbl.add_theme_font_size_override("font_size", 13)
-	_gear_lbl.modulate = Color(0.78, 0.82, 0.78)
-	box.add_child(_gear_lbl)
-
-	var hint: Label = Label.new()
-	hint.text = "TAP GREEN PIN ON MAP TO SELECT DEPLOY ZONE"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.modulate = Color(0.58, 0.84, 0.62)
-	box.add_child(hint)
+	var kit_btn: Button = _make_btn("LOADOUT 3D", Color(0.18, 0.24, 0.30), 156)
+	kit_btn.pressed.connect(func() -> void: _call_cb(_on_loadout))
+	row.add_child(kit_btn)
 
 	_spawn_lbl = Label.new()
-	_spawn_lbl.add_theme_font_size_override("font_size", 15)
-	_spawn_lbl.modulate = Color(0.96, 0.96, 0.92)
-	box.add_child(_spawn_lbl)
+	_spawn_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spawn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spawn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_spawn_lbl.add_theme_font_size_override("font_size", 16)
+	_spawn_lbl.modulate = Color(0.86, 0.96, 0.84)
+	row.add_child(_spawn_lbl)
 
-	var spacer: Control = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(spacer)
-
-	_deploy_btn = _make_btn("DEPLOY", Color(0.24, 0.54, 0.26))
-	_deploy_btn.custom_minimum_size = Vector2(0, 56)
+	_deploy_btn = _make_btn("DEPLOY", Color(0.22, 0.54, 0.24), 190)
 	_deploy_btn.pressed.connect(func() -> void: _call_cb(_on_deploy))
-	box.add_child(_deploy_btn)
-
-	var menu_btn: Button = _make_btn("MAIN MENU", Color(0.20, 0.18, 0.18))
-	menu_btn.pressed.connect(func() -> void: _call_cb(_on_menu))
-	box.add_child(menu_btn)
+	row.add_child(_deploy_btn)
 
 
 func _draw_tactical_overlay() -> void:
 	if _map_camera == null or _config == null:
 		return
-	var map_w: float = _overlay.size.x - 310.0
+	var states: Dictionary = (
+		_battle_director.get_sector_states() if _battle_director != null else {}
+	)
 	if _font != null:
+		var title: String = "SECTOR VALLEY (180x180m)  |  %s" % _config.mode_name()
 		_overlay.draw_string(
 			_font,
-			Vector2(22, 32),
-			"%s  |  %s" % [_config.map_name(), _config.mode_name()],
+			Vector2(20, 30),
+			title,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
 			18,
-			Color(0.96, 0.92, 0.78, 0.95)
+			Color(0.96, 0.92, 0.78)
+		)
+		var sub: String = "GREEN = SPAWNABLE  |  AMBER = CONTESTED  |  RED = HOSTILE"
+		_overlay.draw_string(
+			_font, Vector2(20, 52), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.76, 0.86, 0.78)
 		)
 
-	# Draw tactical sectors A / B / C
-	var sectors: Array = _map_def.get("sectors", []) as Array
-	for item in sectors:
-		var s: Dictionary = item as Dictionary
-		var sp: Vector2 = _map_camera.unproject_position(s["pos"] as Vector3)
-		if sp.x > map_w:
-			continue
-		_overlay.draw_arc(sp, 28.0, 0.0, TAU, 24, Color(0.96, 0.72, 0.24, 0.85), 2.5)
-		_draw_tag(sp + Vector2(0, -34), str(s["id"]), Color(1.0, 0.84, 0.34))
-
-	# Draw live friendly/enemy intel
+	# Draw live allies/enemies
 	if _bot_director != null:
 		var intel: Dictionary = _bot_director.get_all_positions()
 		for apos in intel["allies"] as Array:
 			var p2: Vector2 = _map_camera.unproject_position(apos as Vector3)
-			if p2.x <= map_w:
-				_overlay.draw_circle(p2, 6.0, Color(0.22, 0.68, 1.0, 0.95))
+			_overlay.draw_circle(p2, 5.5, Color(0.24, 0.68, 1.0, 0.95))
 		for epos in intel["enemies"] as Array:
 			var e2: Vector2 = _map_camera.unproject_position(epos as Vector3)
-			if e2.x <= map_w:
-				_overlay.draw_circle(e2, 5.5, Color(0.96, 0.26, 0.22, 0.80))
+			_overlay.draw_circle(e2, 5.0, Color(0.96, 0.26, 0.22, 0.85))
 
-	# Draw clickable green deploy pins
-	var deploys: Array = _map_def.get("deploy_points", []) as Array
-	for i in range(deploys.size()):
-		var d: Dictionary = deploys[i] as Dictionary
-		var dp: Vector2 = _map_camera.unproject_position(d["pos"] as Vector3)
-		var selected: bool = i == _config.deploy_index
-		var col: Color = Color(0.32, 0.95, 0.44) if selected else Color(0.26, 0.68, 0.34)
-		var pin_r: float = 14.0 if selected else 11.0
-		_overlay.draw_circle(dp, pin_r, Color(col.r, col.g, col.b, 0.38))
-		_overlay.draw_arc(dp, pin_r, 0.0, TAU, 20, col, 3.0 if selected else 2.0)
-		_draw_tag(dp + Vector2(0, 26), str(d["label"]), col)
+	# Draw HQs
+	for item in _map_def.get("hqs", []) as Array:
+		var hq: Dictionary = item as Dictionary
+		var hid: String = str(hq["id"])
+		var hp: Vector2 = _map_camera.unproject_position(hq["pos"] as Vector3)
+		var is_blue: bool = int(hq["owner"]) == Game.SectorOwner.BLUE
+		var sel: bool = hid == _config.selected_spawn_id
+		var col: Color = Color(0.28, 0.96, 0.44) if is_blue else Color(0.94, 0.24, 0.20)
+		var rad: float = 20.0 if sel else 15.0
+		_overlay.draw_circle(hp, rad, Color(col.r, col.g, col.b, 0.34))
+		_overlay.draw_arc(hp, rad, 0.0, TAU, 24, col, 3.5 if sel else 2.2)
+		_draw_tag(hp + Vector2(0, 30), str(hq["label"]), col)
+
+	# Draw sectors A / B / C with live spawn lock status
+	for item in _map_def.get("sectors", []) as Array:
+		var s: Dictionary = item as Dictionary
+		var sid: String = str(s["id"])
+		var sp: Vector2 = _map_camera.unproject_position(s["pos"] as Vector3)
+		var st: Dictionary = states.get(sid, {}) as Dictionary
+		var owner: int = int(st.get("owner", Game.SectorOwner.NEUTRAL))
+		var contested: bool = bool(st.get("contested", false))
+		var spawnable: bool = (
+			_spawn_system != null
+			and _spawn_system.is_node_spawnable(sid, Game.SectorOwner.BLUE, states)
+		)
+		var col: Color = Color(0.72, 0.74, 0.76)
+		var tag: String = "%s LOCKED" % sid
+		if contested:
+			col = Color(0.98, 0.72, 0.20)
+			tag = "%s CONTESTED" % sid
+		elif owner == Game.SectorOwner.BLUE:
+			col = Color(0.28, 0.96, 0.44)
+			tag = "%s SPAWN OK" % sid
+		elif owner == Game.SectorOwner.RED:
+			col = Color(0.94, 0.24, 0.20)
+			tag = "%s HOSTILE" % sid
+		var sel: bool = spawnable and sid == _config.selected_spawn_id
+		var rad: float = 24.0 if sel else 19.0
+		_overlay.draw_circle(sp, rad, Color(col.r, col.g, col.b, 0.26 if spawnable else 0.14))
+		_overlay.draw_arc(sp, rad, 0.0, TAU, 24, col, 3.8 if sel else 2.2)
+		_draw_tag(sp + Vector2(0, 32), tag, col)
 
 
 func _on_overlay_input(event: InputEvent) -> void:
@@ -196,17 +199,50 @@ func _on_overlay_input(event: InputEvent) -> void:
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			pressed = true
 			pos = mb.position
-	if not pressed or _map_camera == null:
+	if not pressed or _map_camera == null or _spawn_system == null:
 		return
-	var deploys: Array = _map_def.get("deploy_points", []) as Array
-	for i in range(deploys.size()):
-		var d: Dictionary = deploys[i] as Dictionary
-		var dp: Vector2 = _map_camera.unproject_position(d["pos"] as Vector3)
-		if pos.distance_to(dp) <= 44.0:
-			_config.deploy_index = i
-			_refresh_loadout()
-			_overlay.queue_redraw()
+	var states: Dictionary = (
+		_battle_director.get_sector_states() if _battle_director != null else {}
+	)
+	for item in _map_def.get("hqs", []) as Array:
+		var hq: Dictionary = item as Dictionary
+		var hid: String = str(hq["id"])
+		if _spawn_system.is_node_spawnable(hid, Game.SectorOwner.BLUE, states):
+			var hp: Vector2 = _map_camera.unproject_position(hq["pos"] as Vector3)
+			if pos.distance_to(hp) <= 46.0:
+				_config.selected_spawn_id = hid
+				_refresh_status()
+				return
+	for item in _map_def.get("sectors", []) as Array:
+		var s: Dictionary = item as Dictionary
+		var sid: String = str(s["id"])
+		var sp: Vector2 = _map_camera.unproject_position(s["pos"] as Vector3)
+		if pos.distance_to(sp) <= 46.0:
+			if _spawn_system.is_node_spawnable(sid, Game.SectorOwner.BLUE, states):
+				_config.selected_spawn_id = sid
+				_refresh_status()
+			else:
+				_spawn_lbl.text = "LOCKED: %s NOT SECURED" % sid
 			return
+
+
+func _ensure_valid_selection() -> void:
+	var states: Dictionary = (
+		_battle_director.get_sector_states() if _battle_director != null else {}
+	)
+	if _spawn_system == null or not _spawn_system.is_node_spawnable(
+		_config.selected_spawn_id, Game.SectorOwner.BLUE, states
+	):
+		_config.selected_spawn_id = "blue_hq"
+
+
+func _refresh_status() -> void:
+	_ensure_valid_selection()
+	var name_str: String = "BLUE HQ" if _config.selected_spawn_id == "blue_hq" else (
+		"SECTOR %s" % _config.selected_spawn_id
+	)
+	var p_name: String = WeaponCatalog.get_by_id(_config.primary_weapon_id).display_name
+	_spawn_lbl.text = "SPAWN: %s   |   %s (%s)" % [name_str, _config.role_stats()["name"], p_name]
 
 
 func _draw_tag(center: Vector2, text: String, col: Color) -> void:
@@ -218,45 +254,10 @@ func _draw_tag(center: Vector2, text: String, col: Color) -> void:
 	)
 
 
-func _cycle_role() -> void:
-	var next_role: MatchConfig.RoleId = ((int(_config.role_id) + 1) % 4) as MatchConfig.RoleId
-	_config.apply_role_defaults(next_role)
-	_refresh_loadout()
-
-
-func _cycle_primary() -> void:
-	_config.primary_weapon_id = &"ak74m" if _config.primary_weapon_id == &"m4a1" else &"m4a1"
-	_refresh_loadout()
-
-
-func _cycle_sidearm() -> void:
-	_config.sidearm_weapon_id = &"deagle" if _config.sidearm_weapon_id == &"glock17" else &"glock17"
-	_refresh_loadout()
-
-
-func _refresh_loadout() -> void:
-	if _config == null:
-		return
-	var stats: Dictionary = _config.role_stats()
-	_role_btn.text = "ROLE: %s" % str(stats["name"])
-	var p_name: String = WeaponCatalog.get_by_id(_config.primary_weapon_id).display_name
-	var s_name: String = WeaponCatalog.get_by_id(_config.sidearm_weapon_id).display_name
-	_primary_btn.text = "PRIMARY: %s" % p_name
-	_sidearm_btn.text = "SIDEARM: %s" % s_name
-	_gear_lbl.text = (
-		"FRAGS: %d  |  SMOKE: %d  |  MED: %d"
-		% [int(stats["frags"]), int(stats["smokes"]), int(stats["bandages"])]
-	)
-	var deploys: Array = _map_def.get("deploy_points", []) as Array
-	if not deploys.is_empty():
-		var idx: int = clampi(_config.deploy_index, 0, deploys.size() - 1)
-		_spawn_lbl.text = "DEPLOY: %s" % str((deploys[idx] as Dictionary)["label"])
-
-
-func _make_btn(label: String, bg: Color) -> Button:
+func _make_btn(label: String, bg: Color, min_w: int) -> Button:
 	var btn: Button = Button.new()
 	btn.text = label
-	btn.custom_minimum_size = Vector2(0, 44)
+	btn.custom_minimum_size = Vector2(min_w, 48)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_stylebox_override("normal", _style(bg))
 	btn.add_theme_stylebox_override("hover", _style(bg.lightened(0.14)))

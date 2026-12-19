@@ -31,9 +31,9 @@ static func _make_m4a1() -> WeaponData:
 	w.mag_size = 30
 	w.reserve_ammo = 150
 	w.reload_time = 1.90
-	w.ads_fov = 46.0
-	w.optic_height = 0.156
-	w.ads_z = 0.25
+	w.ads_fov = 48.0
+	w.optic_height = 0.155
+	w.ads_z = 0.24
 	w.recoil_pitch = 0.014
 	w.recoil_yaw = 0.006
 	w.hip_spread = 0.020
@@ -46,7 +46,7 @@ static func _make_m4a1() -> WeaponData:
 	w.right_wrist = Vector3(0.004, -0.048, 0.006)
 	w.left_wrist = Vector3(-0.012, 0.040, -0.262)
 	w.has_holo_dot = true
-	w.holo_dot_pos = Vector3(0.0, 0.156, -0.115)
+	w.holo_dot_pos = Vector3(0.0, 0.155, -0.106)
 	w.is_pistol = false
 	return w
 

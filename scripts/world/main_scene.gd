@@ -1,10 +1,14 @@
 class_name MainScene
 extends Node3D
 
-## Composition root and app-flow state machine for TACTICAL VS:
-## MENU -> SETUP -> LOADING -> DEPLOY (live top-down map) -> PLAYING -> ENDED.
+## Composition root and app-flow state machine for TACTICAL VS (SECTOR VALLEY):
+## MENU -> SETUP -> LOADING -> DEPLOY <-> LOADOUT (3D) -> PLAYING -> ENDED.
+
+const MIN_PLAYER_SPAWN_ENEMY_DIST: float = 26.0
 
 var config: MatchConfig
+var smoke_registry: SmokeRegistry
+var spawn_system: SpawnSystem
 var world_builder: WorldBuilder
 var cover_registry: CoverRegistry
 var lighting: WorldLighting
@@ -21,6 +25,8 @@ var main_menu: MainMenu
 var setup_screen: MatchSetupScreen
 var loading_screen: LoadingScreen
 var deploy_screen: DeployMapScreen
+var loadout_layer: CanvasLayer
+var loadout_screen: LoadoutScreen
 var menu_camera: Camera3D
 var map_camera: Camera3D
 var flow: Game.AppFlow = Game.AppFlow.MENU
@@ -28,11 +34,15 @@ var flow: Game.AppFlow = Game.AppFlow.MENU
 var _current_map_def: Dictionary = {}
 var _menu_orbit_angle: float = 0.0
 var _loading_busy: bool = false
+var _loadout_return_flow: Game.AppFlow = Game.AppFlow.DEPLOY
 
 
 func _ready() -> void:
 	config = MatchConfig.new()
 	config.load_settings()
+
+	smoke_registry = SmokeRegistry.new()
+	spawn_system = SpawnSystem.new()
 
 	cover_registry = CoverRegistry.new()
 	cover_registry.name = "CoverRegistry"
@@ -80,10 +90,10 @@ func _ready() -> void:
 	battle_director = BattleDirector.new()
 	battle_director.name = "BattleDirector"
 	add_child(battle_director)
-	battle_director.setup(bot_director, player, grenade_system, audio_director)
+	battle_director.setup(bot_director, player, grenade_system, audio_director, world_builder)
 
 	_build_cameras()
-	_current_map_def = world_builder.build_map(cover_registry, config.map_id, config.quality)
+	_current_map_def = world_builder.build_map(cover_registry, config.quality)
 	lighting.apply_preset(config.time_of_day, config.quality)
 
 	weapon_system.setup(
@@ -97,7 +107,14 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(
-		player, weapon_system, audio_director, restart_match, open_deploy_from_game, return_to_menu
+		player,
+		weapon_system,
+		audio_director,
+		restart_match,
+		open_deploy_from_game,
+		open_loadout_screen,
+		return_to_menu,
+		_get_scoreboard_data
 	)
 	hud.set_hud_scale(config.hud_scale)
 
@@ -118,28 +135,52 @@ func _ready() -> void:
 	deploy_screen = DeployMapScreen.new()
 	deploy_screen.name = "DeployMapScreen"
 	add_child(deploy_screen)
-	deploy_screen.setup(config, map_camera, bot_director, deploy_player, return_to_menu)
+	deploy_screen.setup(
+		config,
+		map_camera,
+		bot_director,
+		battle_director,
+		spawn_system,
+		deploy_player,
+		open_loadout_screen,
+		return_to_menu
+	)
+
+	loadout_layer = CanvasLayer.new()
+	loadout_layer.name = "LoadoutLayer"
+	loadout_layer.layer = 6
+	add_child(loadout_layer)
+	loadout_screen = LoadoutScreen.new()
+	loadout_screen.name = "LoadoutScreen"
+	loadout_layer.add_child(loadout_screen)
+	loadout_screen.loadout_confirmed.connect(_on_loadout_confirmed)
+	loadout_screen.deploy_requested.connect(deploy_player)
 
 	EventBus.deploy_map_requested.connect(open_deploy_from_game)
+	EventBus.loadout_requested.connect(open_loadout_screen)
+	EventBus.scoreboard_toggled.connect(_on_scoreboard_toggled)
+	EventBus.actor_died.connect(_on_any_actor_died)
 	EventBus.match_ended.connect(_on_match_ended)
 
 	_set_flow(Game.AppFlow.MENU)
 	print(
 		(
-			"[TACTICAL VS] READY | flow=MENU maps=3 glbs=%d proj_pool=%d"
-			% [AssetLibrary.ALL_MODELS.size(), projectile_pool.capacity()]
+			"[TACTICAL VS] READY | map=SECTOR_VALLEY size=%.0f glbs=%d proj_pool=%d"
+			% [Game.WORLD_SIZE_M, AssetLibrary.ALL_MODELS.size(), projectile_pool.capacity()]
 		)
 	)
 
 
 func _process(delta: float) -> void:
+	if smoke_registry != null:
+		smoke_registry.tick(delta)
 	if flow == Game.AppFlow.MENU or flow == Game.AppFlow.SETUP:
-		_menu_orbit_angle += delta * 0.14
-		var r: float = 34.0
+		_menu_orbit_angle += delta * 0.11
+		var r: float = 58.0
 		menu_camera.global_position = Vector3(
-			cos(_menu_orbit_angle) * r, 20.0, sin(_menu_orbit_angle) * r
+			cos(_menu_orbit_angle) * r, 26.0, sin(_menu_orbit_angle) * r
 		)
-		menu_camera.look_at(Vector3(0.0, 2.0, -4.0), Vector3.UP)
+		menu_camera.look_at(Vector3(0.0, 2.2, 0.0), Vector3.UP)
 
 
 func open_setup() -> void:
@@ -148,6 +189,7 @@ func open_setup() -> void:
 
 func return_to_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.hide_scoreboard()
 	_set_flow(Game.AppFlow.MENU)
 
 
@@ -158,22 +200,47 @@ func start_operation() -> void:
 
 
 func open_deploy_from_game() -> void:
-	var mid_match: bool = flow == Game.AppFlow.PLAYING
+	var mid_match: bool = flow == Game.AppFlow.PLAYING and not player.health.is_dead
 	player.set_active_control(false)
+	hud.hide_scoreboard()
+	hud.hide_end_panel()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	deploy_screen.open_screen(_current_map_def, mid_match)
 	_set_flow(Game.AppFlow.DEPLOY)
 
 
+func open_loadout_screen() -> void:
+	if flow != Game.AppFlow.LOADOUT:
+		_loadout_return_flow = flow
+	player.set_active_control(false)
+	hud.hide_scoreboard()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	loadout_screen.open(config)
+	_set_flow(Game.AppFlow.LOADOUT)
+
+
 func deploy_player() -> void:
+	loadout_screen.close()
 	_apply_role_and_settings()
-	var deploys: Array = _current_map_def.get("deploy_points", []) as Array
-	var spawn_pos: Vector3 = WorldBuilder.DEFAULT_SPAWN
-	if not deploys.is_empty():
-		var idx: int = clampi(config.deploy_index, 0, deploys.size() - 1)
-		spawn_pos = (deploys[idx] as Dictionary)["pos"] as Vector3
-	player.set_spawn_position(spawn_pos)
-	var arty_raw: Variant = _current_map_def.get("artillery_target", Vector3(0, 0, -28))
+	var states: Dictionary = (
+		battle_director.get_sector_states() if battle_director != null else {}
+	)
+	var space: PhysicsDirectSpaceState3D = (
+		get_world_3d().direct_space_state if get_world_3d() != null else null
+	)
+	var enemies: Array[Node3D] = bot_director.get_alive_targets()
+	var pick: Dictionary = spawn_system.pick_safe_spawn(
+		config.selected_spawn_id,
+		Game.SectorOwner.BLUE,
+		_current_map_def,
+		states,
+		space,
+		enemies,
+		MIN_PLAYER_SPAWN_ENEMY_DIST
+	)
+	config.selected_spawn_id = str(pick["node_id"])
+	player.set_spawn_position(pick["pos"] as Vector3, float(pick["yaw"]))
+	var arty_raw: Variant = _current_map_def.get("artillery_target", Vector3(0.0, 1.8, 0.0))
 	player.artillery_target = arty_raw as Vector3
 	player.reset_player()
 	hud.hide_end_panel()
@@ -187,8 +254,9 @@ func restart_match() -> void:
 	projectile_pool.release_all()
 	effects_pool.reset_effects()
 	world_builder.reset_destructibles()
-	bot_director.reset_squad()
+	bot_director.reset_squad(true)
 	battle_director.reset_match()
+	config.selected_spawn_id = "blue_hq"
 	deploy_player()
 
 
@@ -199,23 +267,32 @@ func _run_loading_sequence() -> void:
 	await get_tree().process_frame
 	AssetLibrary.preload_batch(AssetLibrary.ALL_MODELS)
 
-	loading_screen.set_progress(0.52, "Building %s combat zone..." % config.map_name())
+	loading_screen.set_progress(0.50, "Building SECTOR VALLEY (180x180m)...")
 	await get_tree().process_frame
 	projectile_pool.release_all()
 	effects_pool.reset_effects()
-	_current_map_def = world_builder.build_map(cover_registry, config.map_id, config.quality)
+	_current_map_def = world_builder.build_map(cover_registry, config.quality)
 	lighting.apply_preset(config.time_of_day, config.quality)
 
 	loading_screen.set_progress(
 		0.80, "Deploying squads (%d vs %d)..." % [config.ally_count + 1, config.enemy_count]
 	)
 	await get_tree().process_frame
-	bot_director.setup(cover_registry, player, projectile_pool, config, _current_map_def)
+	bot_director.setup(
+		cover_registry,
+		player,
+		projectile_pool,
+		config,
+		_current_map_def,
+		smoke_registry,
+		spawn_system
+	)
 	battle_director.configure_match(config.game_mode, _current_map_def)
 
 	loading_screen.set_progress(1.0, "Ready for tactical insertion")
 	await get_tree().process_frame
 	_loading_busy = false
+	config.selected_spawn_id = "blue_hq"
 	deploy_screen.open_screen(_current_map_def, false)
 	_set_flow(Game.AppFlow.DEPLOY)
 
@@ -224,16 +301,16 @@ func _build_cameras() -> void:
 	menu_camera = Camera3D.new()
 	menu_camera.name = "MenuCamera"
 	menu_camera.fov = 58.0
-	menu_camera.far = 280.0
+	menu_camera.far = 360.0
 	add_child(menu_camera)
 
 	map_camera = Camera3D.new()
 	map_camera.name = "DeployMapCamera"
 	map_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	map_camera.size = 104.0
-	map_camera.position = Vector3(12.0, 92.0, 0.0)
+	map_camera.size = 188.0
+	map_camera.position = Vector3(0.0, 145.0, 0.0)
 	map_camera.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	map_camera.far = 160.0
+	map_camera.far = 220.0
 	add_child(map_camera)
 
 
@@ -241,13 +318,20 @@ func _apply_role_and_settings() -> void:
 	audio_director.set_muted(config.muted)
 	player.apply_settings(config)
 	lighting.apply_preset(config.time_of_day, config.quality)
+	var potato: bool = config.quality == MatchConfig.Quality.POTATO
+	effects_pool.configure(potato, config.particle_scale(), smoke_registry)
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = config.render_scale()
 	var rstats: Dictionary = config.role_stats()
 	player.health.configure_role(int(rstats["bandages"]), float(rstats["heal_mult"]))
 	grenade_system.configure_counts(int(rstats["frags"]), int(rstats["smokes"]))
 	weapon_system.configure_loadout(
 		config.primary_weapon_id,
 		config.sidearm_weapon_id,
-		config.role_id == MatchConfig.RoleId.RECON,
+		float(rstats["reserve_mult"]),
+		float(rstats["ads_fov_delta"]),
 		config.base_fov
 	)
 	if hud != null:
@@ -260,8 +344,9 @@ func _set_flow(next_flow: Game.AppFlow) -> void:
 	setup_screen.visible = flow == Game.AppFlow.SETUP
 	loading_screen.visible = flow == Game.AppFlow.LOADING
 	deploy_screen.visible = flow == Game.AppFlow.DEPLOY
+	loadout_layer.visible = flow == Game.AppFlow.LOADOUT
 	hud.visible = flow == Game.AppFlow.PLAYING or flow == Game.AppFlow.ENDED
-	player.set_active_control(flow == Game.AppFlow.PLAYING)
+	player.set_active_control(flow == Game.AppFlow.PLAYING and not player.health.is_dead)
 
 	if flow == Game.AppFlow.MENU or flow == Game.AppFlow.SETUP:
 		menu_camera.current = true
@@ -271,11 +356,55 @@ func _set_flow(next_flow: Game.AppFlow) -> void:
 		player.camera_rig.camera.current = true
 
 
+func _on_loadout_confirmed() -> void:
+	loadout_screen.close()
+	_apply_role_and_settings()
+	if _loadout_return_flow == Game.AppFlow.DEPLOY:
+		deploy_screen.open_screen(_current_map_def, not player.health.is_dead)
+		_set_flow(Game.AppFlow.DEPLOY)
+	elif player.health.is_dead:
+		open_deploy_from_game()
+	else:
+		player.set_active_control(true)
+		_set_flow(Game.AppFlow.PLAYING)
+
+
+func _on_scoreboard_toggled() -> void:
+	if flow == Game.AppFlow.PLAYING or flow == Game.AppFlow.ENDED:
+		hud.toggle_scoreboard()
+
+
+func _on_any_actor_died(actor: Node3D, _killer: Node3D) -> void:
+	if actor == player and battle_director.match_state == Game.MatchState.ACTIVE:
+		player.set_active_control(false)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var stats_txt: String = (
+			"K: %d  |  D: %d  |  A: %d  |  PTS: %d\nTickets remaining: BLUE %d"
+			% [
+				battle_director.kills,
+				battle_director.deaths,
+				battle_director.assists,
+				battle_director.score,
+				battle_director.blue_tickets,
+			]
+		)
+		hud.show_kia_panel(stats_txt)
+
+
 func _on_match_ended(_victory: bool, _kills: int, _headshots: int, _elapsed: float) -> void:
 	if flow == Game.AppFlow.PLAYING:
 		flow = Game.AppFlow.ENDED
 		player.set_active_control(false)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _get_scoreboard_data() -> Dictionary:
+	var role_short: String = str(config.role_stats()["short"])
+	var p_row: Dictionary = battle_director.get_player_stats_row(role_short)
+	var rows: Dictionary = bot_director.get_scoreboard_rows(p_row)
+	rows["blue_tickets"] = battle_director.blue_tickets
+	rows["red_tickets"] = battle_director.red_tickets
+	return rows
 
 
 func _make_projectile() -> Node3D:

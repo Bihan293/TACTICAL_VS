@@ -27,11 +27,11 @@ var _tracer: MeshInstance3D
 func _ready() -> void:
 	_tracer = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(0.028, 0.028, 1.45)
+	box.size = Vector3(0.032, 0.032, 2.2)
 	_tracer.mesh = box
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.84, 0.44, 0.92)
+	mat.albedo_color = Color(1.0, 0.90, 0.52, 0.96)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_tracer.material_override = mat
 	_tracer.layers = Game.RENDER_EFFECTS

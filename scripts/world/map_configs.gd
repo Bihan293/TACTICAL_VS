@@ -1,132 +1,151 @@
 class_name MapConfigs
 extends RefCounted
 
-## Data definitions for the three playable tactical maps: deploy points for the
-## live top-down Deploy Map, capture sectors for Assault mode, enemy/ally spawn
-## points and artillery strike coordinates.
+## Single large, multi-elevation tactical map: SECTOR VALLEY (180 x 180 m).
+## Exact analytical terrain height matches static box/ramp colliders 1:1 so
+## buildings, cover, spawn pools, bots and players always rest cleanly on ground.
+
+const PLATEAU_HALF_X: float = 26.0
+const PLATEAU_HALF_Z: float = 16.0
+const PLATEAU_HEIGHT: float = 1.8
+const RAMP_RUN: float = 12.0
+const RAMP_HALF_NS_X: float = 8.5
+const RAMP_HALF_EW_Z: float = 6.5
 
 
-static func get_map(map_id: MatchConfig.MapId) -> Dictionary:
-	match map_id:
-		MatchConfig.MapId.OUTSKIRTS:
-			return _outskirts()
-		MatchConfig.MapId.COMPOUND:
-			return _compound()
-	return _checkpoint()
-
-
-static func _checkpoint() -> Dictionary:
+static func get_map() -> Dictionary:
 	return {
-		"name": "CHECKPOINT",
-		"desc": "Urban avenue KPP: ruined brick blocks, Humvee wreck & flank alley.",
-		"artillery_target": Vector3(-2.0, 0.0, -30.0),
-		"deploy_points":
+		"id": "sector_valley",
+		"name": "SECTOR VALLEY",
+		"desc": "180x180m valley: West Village (A), Elevated Ridge KPP (B), Fuel Depot (C).",
+		"size": Game.WORLD_SIZE_M,
+		"half_extent": Game.WORLD_HALF_EXTENT_M,
+		"artillery_target": Vector3(0.0, PLATEAU_HEIGHT, 0.0),
+		"hqs":
 		[
-			{"label": "SOUTH HQ", "pos": Vector3(0.0, 0.08, 36.0)},
-			{"label": "WEST COVER", "pos": Vector3(-11.5, 0.08, 28.0)},
-			{"label": "EAST ALLEY", "pos": Vector3(24.0, 0.08, 22.0)},
-			{"label": "FORWARD KPP", "pos": Vector3(0.0, 0.08, 12.0)},
+			{
+				"id": "blue_hq",
+				"label": "BLUE HQ",
+				"owner": Game.SectorOwner.BLUE,
+				"pos": Vector3(0.0, 0.0, 72.0),
+			},
+			{
+				"id": "red_hq",
+				"label": "RED HQ",
+				"owner": Game.SectorOwner.RED,
+				"pos": Vector3(0.0, 0.0, -72.0),
+			},
 		],
 		"sectors":
 		[
-			{"id": "A", "label": "COURTYARD", "pos": Vector3(0.0, 0.0, 14.0), "radius": 8.0},
-			{"id": "B", "label": "CHECKPOINT", "pos": Vector3(0.0, 0.0, -6.0), "radius": 8.5},
-			{"id": "C", "label": "RADIO POST", "pos": Vector3(-2.0, 0.0, -30.0), "radius": 9.0},
+			{
+				"id": "A",
+				"label": "VILLAGE",
+				"pos": Vector3(-48.0, 0.0, 6.0),
+				"radius": 12.5,
+				"initial_owner": Game.SectorOwner.NEUTRAL,
+			},
+			{
+				"id": "B",
+				"label": "RIDGE KPP",
+				"pos": Vector3(0.0, PLATEAU_HEIGHT, 0.0),
+				"radius": 13.5,
+				"initial_owner": Game.SectorOwner.NEUTRAL,
+			},
+			{
+				"id": "C",
+				"label": "FUEL DEPOT",
+				"pos": Vector3(48.0, 0.0, -6.0),
+				"radius": 12.5,
+				"initial_owner": Game.SectorOwner.NEUTRAL,
+			},
 		],
-		"enemy_spawns":
-		[
-			Vector3(-5.8, 0.08, 15.0),
-			Vector3(6.8, 0.08, 12.0),
-			Vector3(-6.2, 0.08, -2.5),
-			Vector3(6.2, 0.08, -2.5),
-			Vector3(24.0, 0.08, -8.0),
-			Vector3(-4.0, 0.08, -28.0),
-			Vector3(5.0, 0.08, -31.0),
-			Vector3(-12.0, 0.08, -18.0),
-		],
-		"ally_spawns":
-		[
-			Vector3(-4.0, 0.08, 32.5),
-			Vector3(4.0, 0.08, 32.5),
-			Vector3(-8.0, 0.08, 30.0),
-			Vector3(8.0, 0.08, 30.0),
-		],
+		"spawn_pools":
+		{
+			"blue_hq": _blue_hq_spawns(),
+			"red_hq": _red_hq_spawns(),
+			"A": _sector_a_spawns(),
+			"B": _sector_b_spawns(),
+			"C": _sector_c_spawns(),
+		},
 	}
 
 
-static func _outskirts() -> Dictionary:
-	return {
-		"name": "OUTSKIRTS",
-		"desc": "Residential crossfire: houses, parked sedans, pines & narrow yards.",
-		"artillery_target": Vector3(2.0, 0.0, -28.0),
-		"deploy_points":
-		[
-			{"label": "MAIN ROAD", "pos": Vector3(0.0, 0.08, 36.0)},
-			{"label": "PINE GROVE", "pos": Vector3(-20.0, 0.08, 26.0)},
-			{"label": "YARD FLANK", "pos": Vector3(22.0, 0.08, 24.0)},
-			{"label": "MID STREET", "pos": Vector3(2.0, 0.08, 10.0)},
-		],
-		"sectors":
-		[
-			{"id": "A", "label": "CROSSROAD", "pos": Vector3(0.0, 0.0, 12.0), "radius": 8.0},
-			{"id": "B", "label": "RESIDENCE", "pos": Vector3(-12.0, 0.0, -8.0), "radius": 8.5},
-			{"id": "C", "label": "NORTH YARD", "pos": Vector3(2.0, 0.0, -28.0), "radius": 9.0},
-		],
-		"enemy_spawns":
-		[
-			Vector3(-8.0, 0.08, 10.0),
-			Vector3(9.0, 0.08, 8.0),
-			Vector3(-12.0, 0.08, -8.0),
-			Vector3(12.0, 0.08, -10.0),
-			Vector3(0.0, 0.08, -18.0),
-			Vector3(-6.0, 0.08, -28.0),
-			Vector3(7.0, 0.08, -28.0),
-			Vector3(20.0, 0.08, -6.0),
-		],
-		"ally_spawns":
-		[
-			Vector3(-3.5, 0.08, 32.0),
-			Vector3(3.5, 0.08, 32.0),
-			Vector3(-16.0, 0.08, 24.0),
-			Vector3(16.0, 0.08, 24.0),
-		],
-	}
+static func ground_height_at(x: float, z: float) -> float:
+	var ax: float = absf(x)
+	var az: float = absf(z)
+	if ax <= PLATEAU_HALF_X and az <= PLATEAU_HALF_Z:
+		return PLATEAU_HEIGHT
+	if ax <= RAMP_HALF_NS_X and az > PLATEAU_HALF_Z and az <= PLATEAU_HALF_Z + RAMP_RUN:
+		var t_ns: float = 1.0 - (az - PLATEAU_HALF_Z) / RAMP_RUN
+		return PLATEAU_HEIGHT * clampf(t_ns, 0.0, 1.0)
+	if az <= RAMP_HALF_EW_Z and ax > PLATEAU_HALF_X and ax <= PLATEAU_HALF_X + RAMP_RUN:
+		var t_ew: float = 1.0 - (ax - PLATEAU_HALF_X) / RAMP_RUN
+		return PLATEAU_HEIGHT * clampf(t_ew, 0.0, 1.0)
+	return 0.0
 
 
-static func _compound() -> Dictionary:
+static func _blue_hq_spawns() -> Array[Dictionary]:
+	return [
+		_sp(-8.0, 72.0, 0.0),
+		_sp(8.0, 72.0, 0.0),
+		_sp(-18.0, 70.0, -0.2),
+		_sp(18.0, 70.0, 0.2),
+		_sp(-26.0, 66.0, -0.35),
+		_sp(26.0, 66.0, 0.35),
+		_sp(-4.0, 77.5, 0.0),
+		_sp(4.0, 77.5, 0.0),
+	]
+
+
+static func _red_hq_spawns() -> Array[Dictionary]:
+	return [
+		_sp(-8.0, -72.0, PI),
+		_sp(8.0, -72.0, PI),
+		_sp(-18.0, -70.0, PI - 0.2),
+		_sp(18.0, -70.0, PI + 0.2),
+		_sp(-26.0, -66.0, PI - 0.35),
+		_sp(26.0, -66.0, PI + 0.35),
+		_sp(-4.0, -77.5, PI),
+		_sp(4.0, -77.5, PI),
+	]
+
+
+static func _sector_a_spawns() -> Array[Dictionary]:
+	return [
+		_sp(-55.0, 14.0, -0.5),
+		_sp(-42.0, 14.5, 0.2),
+		_sp(-57.0, 0.0, -1.2),
+		_sp(-40.0, -3.5, 0.5),
+		_sp(-54.0, -6.5, 2.5),
+		_sp(-63.0, 8.0, -0.8),
+	]
+
+
+static func _sector_b_spawns() -> Array[Dictionary]:
+	return [
+		_sp(-13.0, 9.5, 0.0),
+		_sp(13.0, 9.5, 0.0),
+		_sp(-14.0, -9.5, PI),
+		_sp(14.0, -9.5, PI),
+		_sp(-19.0, 0.0, -1.4),
+		_sp(19.0, 0.0, 1.4),
+	]
+
+
+static func _sector_c_spawns() -> Array[Dictionary]:
+	return [
+		_sp(42.0, 3.0, 0.3),
+		_sp(55.0, 4.0, 0.5),
+		_sp(40.0, -13.0, 2.7),
+		_sp(56.0, -13.5, 2.5),
+		_sp(61.0, -5.0, 1.4),
+		_sp(52.0, -18.0, 2.9),
+	]
+
+
+static func _sp(x: float, z: float, yaw: float) -> Dictionary:
 	return {
-		"name": "COMPOUND",
-		"desc": "Military FOB: Humvee convoy, sandbag rings, tank traps & long lines.",
-		"artillery_target": Vector3(0.0, 0.0, -26.0),
-		"deploy_points":
-		[
-			{"label": "CONVOY GATE", "pos": Vector3(0.0, 0.08, 37.0)},
-			{"label": "WEST BERM", "pos": Vector3(-22.0, 0.08, 24.0)},
-			{"label": "EAST BERM", "pos": Vector3(22.0, 0.08, 24.0)},
-			{"label": "INNER RING", "pos": Vector3(0.0, 0.08, 11.0)},
-		],
-		"sectors":
-		[
-			{"id": "A", "label": "OUTER GATE", "pos": Vector3(0.0, 0.0, 15.0), "radius": 8.5},
-			{"id": "B", "label": "DEPOT", "pos": Vector3(0.0, 0.0, -5.0), "radius": 9.0},
-			{"id": "C", "label": "COMMAND", "pos": Vector3(0.0, 0.0, -26.0), "radius": 9.0},
-		],
-		"enemy_spawns":
-		[
-			Vector3(-9.0, 0.08, 12.0),
-			Vector3(9.0, 0.08, 12.0),
-			Vector3(-6.0, 0.08, -4.0),
-			Vector3(6.0, 0.08, -4.0),
-			Vector3(-18.0, 0.08, -8.0),
-			Vector3(18.0, 0.08, -8.0),
-			Vector3(-5.0, 0.08, -26.0),
-			Vector3(5.0, 0.08, -26.0),
-		],
-		"ally_spawns":
-		[
-			Vector3(-4.0, 0.08, 33.0),
-			Vector3(4.0, 0.08, 33.0),
-			Vector3(-12.0, 0.08, 28.0),
-			Vector3(12.0, 0.08, 28.0),
-		],
+		"pos": Vector3(x, ground_height_at(x, z) + 0.08, z),
+		"yaw": yaw,
 	}

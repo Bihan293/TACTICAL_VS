@@ -1,10 +1,10 @@
 extends SceneTree
 
-## Comprehensive integration smoke test for TACTICAL VS v0.2 GLB edition.
-## Verifies: all 33 GLBs exist & load, MENU->LOADING->DEPLOY->PLAYING flow,
-## touch-drag camera rotation ACTUALLY turns yaw/pitch, eye height >= 1.45m,
-## exact zero-offset ADS on all 4 GLB weapons, non-overlapping touch buttons,
-## dynamic bot counts, destructible GLB crates, headshot kill and restart.
+## Comprehensive integration smoke test for TACTICAL VS v0.3 (SECTOR VALLEY).
+## Verifies: 180x180m elevated map, fair SpawnSystem locking, touch-drag look,
+## auto-sprint >85%, Up/Down stance progression, SmokeRegistry LOS blocking,
+## bot respawn + K/D/A/tickets + ScoreboardPanel, Potato Mode scaling,
+## 3D LoadoutScreen, zero-offset ADS on all 4 GLBs and zero touch overlaps.
 
 
 func _init() -> void:
@@ -25,7 +25,6 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	# 1. Start operation -> loading -> deploy -> playing
 	world.call("start_operation")
 	for _f in range(8):
 		await process_frame
@@ -34,9 +33,13 @@ func _run() -> void:
 		await physics_frame
 
 	_check_camera_and_touch_look(world, failures)
+	_check_auto_sprint_and_stance(world, failures)
 	_check_weapons_and_ads(world, failures)
 	_check_touch_layout(world, failures)
 	_check_world_and_squad(world, game_node, failures)
+	_check_spawn_system(world, game_node, failures)
+	_check_smoke_los_and_respawn(world, failures)
+	_check_loadout_and_potato_mode(world, failures)
 	_check_combat_and_restart(world, failures)
 	await process_frame
 
@@ -59,7 +62,6 @@ func _check_camera_and_touch_look(world: Node, failures: Array[String]) -> void:
 	if eye_y < 1.45 or eye_y > 1.85:
 		failures.append("camera eye height wrong after settle: %.3f" % eye_y)
 
-	# Inject real Android touch + drag on right side and assert yaw/pitch actually rotate
 	var yaw_before: float = player.rotation.y
 	var touch_down: InputEventScreenTouch = InputEventScreenTouch.new()
 	touch_down.index = 3
@@ -83,6 +85,44 @@ func _check_camera_and_touch_look(world: Node, failures: Array[String]) -> void:
 	var yaw_delta: float = absf(player.rotation.y - yaw_before)
 	if yaw_delta < 0.05:
 		failures.append("touch drag did not rotate player camera yaw: %.4f" % yaw_delta)
+
+
+func _check_auto_sprint_and_stance(world: Node, failures: Array[String]) -> void:
+	var player: Node3D = world.get("player") as Node3D
+	var inp: Node = player.get("input_hub") as Node
+	inp.call("set_touch_move", Vector2(0.0, 0.55))
+	inp.call("poll_frame_state")
+	if bool(inp.get("auto_sprinting")):
+		failures.append("auto_sprint triggered too early at 0.55")
+	inp.call("set_touch_move", Vector2(0.0, 0.92))
+	inp.call("poll_frame_state")
+	if not bool(inp.get("sprinting")):
+		failures.append("auto_sprint did not activate at 0.92")
+	inp.call("set_touch_move", Vector2.ZERO)
+	inp.call("poll_frame_state")
+
+	# Down: STAND -> CROUCH -> PRONE, Up: PRONE -> CROUCH -> STAND
+	inp.call("trigger_stance_down")
+	player.call("_physics_process", 0.05)
+	if int(player.get("stance")) != 1:
+		failures.append("stance down #1 did not enter CROUCH")
+	inp.call("trigger_stance_down")
+	for _k in range(18):
+		player.call("_physics_process", 0.05)
+	if int(player.get("stance")) != 2:
+		failures.append("stance down #2 did not enter PRONE")
+	var prone_h: float = float(player.call("get_capsule_height"))
+	if prone_h > 0.85:
+		failures.append("prone capsule height too tall: %.2f" % prone_h)
+	inp.call("trigger_stance_up")
+	player.call("_physics_process", 0.05)
+	if int(player.get("stance")) != 1:
+		failures.append("stance up #1 from PRONE did not enter CROUCH")
+	inp.call("trigger_stance_up")
+	for _m in range(18):
+		player.call("_physics_process", 0.05)
+	if int(player.get("stance")) != 0:
+		failures.append("stance up #2 from CROUCH did not enter STAND")
 
 
 func _check_weapons_and_ads(world: Node, failures: Array[String]) -> void:
@@ -127,13 +167,15 @@ func _check_world_and_squad(world: Node, game_node: Node, failures: Array[String
 	var bot_dir: Node = world.get("bot_director") as Node
 	var proj_pool: Node = world.get("projectile_pool") as Node
 	var builder: Node = world.get("world_builder") as Node
-	if int(cover_reg.call("count")) < 10:
-		failures.append("too few cover points")
+	if absf(float(game_node.get("WORLD_SIZE_M")) - 180.0) > 0.1:
+		failures.append("WORLD_SIZE_M expected 180.0")
+	if int(cover_reg.call("count")) < 16:
+		failures.append("too few cover points on Sector Valley")
 	if int(bot_dir.call("total_count")) != 8:
 		failures.append("expected 8 enemy bots by default")
 	var allies: Array = bot_dir.get("allies") as Array
-	if allies.size() != 3:
-		failures.append("expected 3 friendly bots by default")
+	if allies.size() != 6:
+		failures.append("expected 6 friendly bots by default")
 	var max_p: int = int(game_node.get("MAX_POOL_PROJECTILES"))
 	if int(proj_pool.call("capacity")) != max_p:
 		failures.append("projectile pool capacity mismatch")
@@ -147,6 +189,76 @@ func _check_world_and_squad(world: Node, game_node: Node, failures: Array[String
 			failures.append("destructible crate did not break")
 
 
+func _check_spawn_system(world: Node, _game_node: Node, failures: Array[String]) -> void:
+	var spawn_sys: RefCounted = world.get("spawn_system") as RefCounted
+	if spawn_sys == null:
+		failures.append("spawn_system missing")
+		return
+	var states: Dictionary = {
+		"A": {"owner": 0, "contested": false},
+		"B": {"owner": 1, "contested": true},
+		"C": {"owner": 1, "contested": false},
+	}
+	if not bool(spawn_sys.call("is_node_spawnable", "blue_hq", 1, states)):
+		failures.append("blue_hq should always be spawnable for BLUE")
+	if bool(spawn_sys.call("is_node_spawnable", "A", 1, states)):
+		failures.append("NEUTRAL sector A must not be spawnable")
+	if bool(spawn_sys.call("is_node_spawnable", "B", 1, states)):
+		failures.append("CONTESTED sector B must not be spawnable")
+	if not bool(spawn_sys.call("is_node_spawnable", "C", 1, states)):
+		failures.append("BLUE uncontested sector C should be spawnable")
+	if bool(spawn_sys.call("is_node_spawnable", "C", 2, states)):
+		failures.append("BLUE sector C must not be spawnable for RED")
+
+
+func _check_smoke_los_and_respawn(world: Node, failures: Array[String]) -> void:
+	var smoke_reg: RefCounted = world.get("smoke_registry") as RefCounted
+	if smoke_reg == null:
+		failures.append("smoke_registry missing")
+		return
+	smoke_reg.call("clear_all")
+	smoke_reg.call("register_volume", Vector3(0.0, 1.8, 0.0), 5.0, 12.0)
+	var blocked: bool = bool(
+		smoke_reg.call("segment_blocked", Vector3(-10.0, 1.8, 0.0), Vector3(10.0, 1.8, 0.0))
+	)
+	if not blocked:
+		failures.append("SmokeRegistry failed to block LOS through smoke")
+	var clear_ray: bool = bool(
+		smoke_reg.call("segment_blocked", Vector3(-10.0, 1.8, 25.0), Vector3(10.0, 1.8, 25.0))
+	)
+	if clear_ray:
+		failures.append("SmokeRegistry falsely blocked LOS outside smoke")
+	smoke_reg.call("clear_all")
+
+
+func _check_loadout_and_potato_mode(world: Node, failures: Array[String]) -> void:
+	world.call("open_loadout_screen")
+	var loadout: Control = world.get("loadout_screen") as Control
+	if loadout == null or not loadout.visible:
+		failures.append("LoadoutScreen did not open")
+		return
+	loadout.call("_on_primary_selected", &"ak74m")
+	if loadout.call("get_preview_weapon_id") != &"ak74m":
+		failures.append("LoadoutScreen preview weapon did not switch to ak74m")
+	loadout.call("_on_primary_selected", &"m4a1")
+	world.call("deploy_player")
+
+	var cfg: RefCounted = world.get("config") as RefCounted
+	var prev_q: int = int(cfg.get("quality"))
+	cfg.set("quality", 0)
+	world.call("_apply_role_and_settings")
+	if absf(root.scaling_3d_scale - 0.58) > 0.01:
+		failures.append(
+			"POTATO mode scaling_3d_scale expected 0.58, got %.2f" % root.scaling_3d_scale
+		)
+	var lighting: Node = world.get("lighting") as Node
+	var sun: DirectionalLight3D = lighting.get("_sun") as DirectionalLight3D
+	if sun != null and sun.shadow_enabled:
+		failures.append("POTATO mode should disable sun shadows")
+	cfg.set("quality", prev_q)
+	world.call("_apply_role_and_settings")
+
+
 func _check_combat_and_restart(world: Node, failures: Array[String]) -> void:
 	var bot_dir: Node = world.get("bot_director") as Node
 	var player: Node3D = world.get("player") as Node3D
@@ -158,6 +270,14 @@ func _check_combat_and_restart(world: Node, failures: Array[String]) -> void:
 	)
 	if not killed or int(bot_dir.call("alive_count")) != 7:
 		failures.append("headshot kill did not reduce alive enemies to 7")
+
+	var sb_data: Dictionary = world.call("_get_scoreboard_data") as Dictionary
+	if (sb_data["blue"] as Array).size() != 7 or (sb_data["red"] as Array).size() != 8:
+		failures.append("scoreboard row counts unexpected")
+
+	bot_dir.call("force_respawn_bot", first_bot)
+	if int(bot_dir.call("alive_count")) != 8:
+		failures.append("bot wave respawn did not revive dead bot")
 
 	world.call("restart_match")
 	if int(bot_dir.call("alive_count")) != 8:

@@ -1,15 +1,16 @@
 class_name MatchSetupScreen
 extends CanvasLayer
 
-## Pre-match tactical briefing screen: choose Map, Mode, Enemy/Ally bot counts,
-## Time of Day and Difficulty before loading into the live Deploy Map.
+## Pre-match tactical briefing screen for SECTOR VALLEY (180x180m): choose
+## Mode (CONQUEST / SKIRMISH / DEFENSE), Hostile/Ally bot counts, Time of Day
+## and Difficulty before loading into the live Deploy Map.
 
 var _config: MatchConfig
 var _on_back: Callable
 var _on_start: Callable
 var _root: Control
+var _map_lbl: Label
 var _map_desc: Label
-var _map_btn: Button
 var _mode_btn: Button
 var _enemy_btn: Button
 var _ally_btn: Button
@@ -45,8 +46,8 @@ func _build_ui() -> void:
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -310.0
 	panel.offset_right = 310.0
-	panel.offset_top = -235.0
-	panel.offset_bottom = 235.0
+	panel.offset_top = -230.0
+	panel.offset_bottom = 230.0
 	panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.08, 0.92)))
 	_root.add_child(panel)
 
@@ -61,7 +62,13 @@ func _build_ui() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 
-	_map_btn = _add_row_btn(box, func() -> void: _cycle_map())
+	_map_lbl = Label.new()
+	_map_lbl.text = "SECTOR VALLEY  (180x180m)"
+	_map_lbl.add_theme_font_size_override("font_size", 18)
+	_map_lbl.modulate = Color(0.96, 0.96, 0.92)
+	_map_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_map_lbl)
+
 	_map_desc = Label.new()
 	_map_desc.add_theme_font_size_override("font_size", 13)
 	_map_desc.modulate = Color(0.76, 0.78, 0.80)
@@ -126,12 +133,6 @@ func _style(col: Color) -> StyleBoxFlat:
 	return s
 
 
-func _cycle_map() -> void:
-	_config.map_id = ((int(_config.map_id) + 1) % 3) as MatchConfig.MapId
-	_config.deploy_index = 0
-	_refresh()
-
-
 func _cycle_mode() -> void:
 	_config.game_mode = ((int(_config.game_mode) + 1) % 3) as MatchConfig.GameMode
 	_refresh()
@@ -164,8 +165,7 @@ func _cycle_diff() -> void:
 func _refresh() -> void:
 	if _config == null:
 		return
-	var map_def: Dictionary = MapConfigs.get_map(_config.map_id)
-	_map_btn.text = "MAP:  %s" % _config.map_name()
+	var map_def: Dictionary = MapConfigs.get_map()
 	_map_desc.text = str(map_def.get("desc", ""))
 	_mode_btn.text = "MODE:  %s" % _config.mode_name()
 	_enemy_btn.text = "HOSTILES:  %d" % _config.enemy_count

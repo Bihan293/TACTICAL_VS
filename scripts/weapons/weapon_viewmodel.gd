@@ -62,11 +62,14 @@ func rebuild_for_weapon(data: WeaponData) -> void:
 
 	if data.has_holo_dot:
 		var dot_mat: StandardMaterial3D = _mats["red_dot"] as StandardMaterial3D
+		dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dot_mat.albedo_color = Color(1.0, 0.10, 0.08, 0.98)
+		dot_mat.no_depth_test = false
 		ViewmodelParts.add_box(
 			_model_root,
 			"HoloReticleDot",
 			data.holo_dot_pos,
-			Vector3(0.0032, 0.0032, 0.002),
+			Vector3(0.0018, 0.0018, 0.0012),
 			dot_mat
 		)
 

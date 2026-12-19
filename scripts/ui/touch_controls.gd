@@ -1,32 +1,34 @@
 class_name TouchControls
 extends Control
 
-## Custom-drawn multi-touch tactical FPS controls: safe-area clamped, full
-## simultaneous multi-touch tracking (joystick + look + fire + lean/crouch).
-## Uses InputEventScreenDrag.relative so camera rotation is ultra-responsive
-## on Android touchscreens at any DPI or refresh rate.
+## Custom-drawn multi-touch tactical FPS controls: safe-area clamped, one-thumb
+## auto-sprint joystick (>85% forward push + optional LOCK toggle), two clear
+## stance buttons (Up: Prone->Crouch->Stand->Jump, Down: Stand->Crouch->Prone),
+## plus compact TAB scoreboard and KIT loadout buttons with zero overlap.
 
 const JOY_RADIUS: float = 76.0
 const FIRE_RADIUS: float = 64.0
-const SMALL_RADIUS: float = 34.0
+const SMALL_RADIUS: float = 30.0
 const PAD: float = 16.0
 
 const LABELS: Dictionary = {
 	"fire": "FIRE",
 	"ads": "ADS",
 	"reload": "R",
-	"crouch": "CR",
-	"prone": "PR",
+	"stance_up": "UP",
+	"stance_down": "DN",
 	"weapon": "WPN",
 	"frag": "GRN",
 	"smoke": "SMK",
 	"heal": "HEAL",
 	"arty": "ARTY",
-	"sprint": "SPR",
+	"lock": "LOCK",
 	"lean_l": "<",
 	"lean_r": ">",
 	"mode": "MODE",
 	"map": "MAP",
+	"tab": "TAB",
+	"kit": "KIT",
 }
 
 var _input_hub: PlayerInput
@@ -59,11 +61,34 @@ func _draw() -> void:
 	var joy_rest: Vector2 = _layout.get("joy", Vector2(120.0, 580.0)) as Vector2
 	var joy_center: Vector2 = _joy_origin if _joy_touch >= 0 else joy_rest
 	var joy_knob: Vector2 = joy_center + Vector2(_joy_value.x, -_joy_value.y) * joy_r * 0.72
+	var sprint_lit: bool = (
+		_joy_value.y > PlayerInput.AUTO_SPRINT_THRESHOLD
+		or (_input_hub != null and _input_hub.sprint_lock_active)
+	)
 	draw_circle(joy_center, joy_r, Color(0.06, 0.08, 0.10, 0.34))
 	draw_arc(joy_center, joy_r, 0.0, TAU, 36, Color(0.92, 0.94, 0.90, 0.42), 2.5)
-	var knob_a: float = 0.46 if _joy_touch >= 0 else 0.28
-	draw_circle(joy_knob, 26.0 * _hud_scale, Color(0.95, 0.96, 0.92, knob_a))
-	draw_arc(joy_knob, 26.0 * _hud_scale, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.65), 1.8)
+	# Auto-sprint forward threshold arc (85%+)
+	var spr_col: Color = (
+		Color(1.0, 0.78, 0.24, 0.92) if sprint_lit else Color(0.68, 0.86, 0.72, 0.42)
+	)
+	draw_arc(joy_center, joy_r * 0.85, -PI * 0.72, -PI * 0.28, 16, spr_col, 3.0)
+	var knob_a: float = 0.50 if _joy_touch >= 0 else 0.28
+	var knob_col: Color = (
+		Color(1.0, 0.84, 0.32, knob_a) if sprint_lit else Color(0.95, 0.96, 0.92, knob_a)
+	)
+	draw_circle(joy_knob, 25.0 * _hud_scale, knob_col)
+	draw_arc(joy_knob, 25.0 * _hud_scale, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.65), 1.8)
+	if _font != null:
+		var s_size: int = int(round(10.0 * _hud_scale))
+		draw_string(
+			_font,
+			joy_center + Vector2(-12.0 * _hud_scale, -joy_r - 5.0 * _hud_scale),
+			"RUN",
+			HORIZONTAL_ALIGNMENT_CENTER,
+			-1,
+			s_size,
+			spr_col
+		)
 
 	for id_key in LABELS.keys():
 		var id: String = str(id_key)
@@ -71,7 +96,11 @@ func _draw() -> void:
 			continue
 		var center: Vector2 = _layout[id] as Vector2
 		var radius: float = button_radius(id)
-		var is_on: bool = bool(_active.get(id, false)) or (id == "ads" and _ads_on)
+		var is_on: bool = (
+			bool(_active.get(id, false))
+			or (id == "ads" and _ads_on)
+			or (id == "lock" and _input_hub != null and _input_hub.sprint_lock_active)
+		)
 		_draw_button(center, radius, str(LABELS[id]), id == "fire", is_on)
 
 
@@ -111,6 +140,12 @@ func button_radius(id: String) -> float:
 		return FIRE_RADIUS * _hud_scale
 	if id == "ads":
 		return 44.0 * _hud_scale
+	if id == "stance_up" or id == "stance_down":
+		return 34.0 * _hud_scale
+	if id == "reload" or id == "weapon" or id == "mode" or id == "frag" or id == "smoke":
+		return 32.0 * _hud_scale
+	if id == "heal" or id == "arty":
+		return 32.0 * _hud_scale
 	return SMALL_RADIUS * _hud_scale
 
 
@@ -130,21 +165,23 @@ func compute_layout(view_size: Vector2, safe: Rect2) -> Dictionary:
 
 	return {
 		"joy": Vector2(left + JOY_RADIUS * s + 20.0, bottom - JOY_RADIUS * s - 16.0),
-		"sprint": Vector2(left + 44.0 * s, bottom - 228.0 * s),
-		"lean_l": Vector2(left + 44.0 * s, bottom - 310.0 * s),
-		"lean_r": Vector2(left + 126.0 * s, bottom - 310.0 * s),
-		"map": Vector2(left + 44.0 * s, bottom - 392.0 * s),
+		"lock": Vector2(left + 44.0 * s, bottom - 218.0 * s),
+		"lean_l": Vector2(left + 44.0 * s, bottom - 292.0 * s),
+		"lean_r": Vector2(left + 118.0 * s, bottom - 292.0 * s),
+		"map": Vector2(left + 44.0 * s, bottom - 366.0 * s),
+		"tab": Vector2(left + 118.0 * s, bottom - 366.0 * s),
+		"kit": Vector2(left + 44.0 * s, bottom - 440.0 * s),
 		"fire": Vector2(right - FIRE_RADIUS * s - 14.0, bottom - FIRE_RADIUS * s - 18.0),
-		"ads": Vector2(right - 196.0 * s, bottom - 68.0 * s),
-		"reload": Vector2(right - 66.0 * s, bottom - 208.0 * s),
-		"crouch": Vector2(right - 186.0 * s, bottom - 166.0 * s),
-		"prone": Vector2(right - 270.0 * s, bottom - 166.0 * s),
-		"weapon": Vector2(right - 66.0 * s, bottom - 290.0 * s),
-		"mode": Vector2(right - 150.0 * s, bottom - 290.0 * s),
-		"frag": Vector2(right - 234.0 * s, bottom - 252.0 * s),
-		"smoke": Vector2(right - 316.0 * s, bottom - 252.0 * s),
-		"heal": Vector2(right - 234.0 * s, bottom - 332.0 * s),
-		"arty": Vector2(right - 66.0 * s, bottom - 372.0 * s),
+		"ads": Vector2(right - 208.0 * s, bottom - 68.0 * s),
+		"reload": Vector2(right - 66.0 * s, bottom - 202.0 * s),
+		"stance_up": Vector2(right - 182.0 * s, bottom - 170.0 * s),
+		"stance_down": Vector2(right - 268.0 * s, bottom - 170.0 * s),
+		"weapon": Vector2(right - 66.0 * s, bottom - 284.0 * s),
+		"mode": Vector2(right - 150.0 * s, bottom - 284.0 * s),
+		"frag": Vector2(right - 234.0 * s, bottom - 284.0 * s),
+		"smoke": Vector2(right - 318.0 * s, bottom - 284.0 * s),
+		"heal": Vector2(right - 150.0 * s, bottom - 366.0 * s),
+		"arty": Vector2(right - 66.0 * s, bottom - 366.0 * s),
 	}
 
 
@@ -180,7 +217,7 @@ func _draw_button(
 	draw_circle(center, radius, fill)
 	draw_arc(center, radius, 0.0, TAU, 28, rim, 2.6 if is_on else 1.8)
 	if _font != null:
-		var fsize: int = int(round((18.0 if is_fire else 13.0) * _hud_scale))
+		var fsize: int = int(round((18.0 if is_fire else 12.0) * _hud_scale))
 		var tsize: Vector2 = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
 		draw_string(
 			_font,
@@ -266,18 +303,18 @@ func _on_button_down(id: String) -> void:
 		"ads":
 			_ads_on = not _ads_on
 			_input_hub.set_touch_ads(_ads_on)
-		"sprint":
-			_input_hub.set_touch_sprint(true)
+		"lock":
+			_input_hub.toggle_sprint_lock()
 		"lean_l":
 			_input_hub.set_touch_lean(-1.0)
 		"lean_r":
 			_input_hub.set_touch_lean(1.0)
 		"reload":
 			_input_hub.trigger_reload()
-		"crouch":
-			_input_hub.trigger_crouch()
-		"prone":
-			_input_hub.trigger_prone()
+		"stance_up":
+			_input_hub.trigger_stance_up()
+		"stance_down":
+			_input_hub.trigger_stance_down()
 		"weapon":
 			_input_hub.trigger_cycle_weapon()
 		"mode":
@@ -292,13 +329,15 @@ func _on_button_down(id: String) -> void:
 			_input_hub.trigger_artillery()
 		"map":
 			_input_hub.trigger_map()
+		"tab":
+			_input_hub.trigger_tab()
+		"kit":
+			_input_hub.trigger_loadout()
 
 
 func _on_button_up(id: String) -> void:
 	match id:
 		"fire":
 			_input_hub.set_touch_fire(false)
-		"sprint":
-			_input_hub.set_touch_sprint(false)
 		"lean_l", "lean_r":
 			_input_hub.set_touch_lean(0.0)

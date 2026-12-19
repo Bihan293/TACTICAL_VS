@@ -37,3 +37,7 @@ signal dry_fire_triggered
 signal sector_status_updated(summary_text: String, captured: int, total: int)
 signal radio_callout_emitted(text: String)
 signal deploy_map_requested
+signal loadout_requested
+signal scoreboard_toggled
+signal tickets_updated(blue_tickets: int, red_tickets: int)
+signal sector_ownership_changed(sector_id: String, owner: int, contested: bool, progress: float)

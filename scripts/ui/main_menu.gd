@@ -83,7 +83,7 @@ func _build_hero() -> void:
 	box.add_child(set_btn)
 
 	var ver: Label = Label.new()
-	ver.text = "v0.2 GLB EDITION"
+	ver.text = "v0.3 SECTOR VALLEY"
 	ver.add_theme_font_size_override("font_size", 12)
 	ver.modulate = Color(0.7, 0.72, 0.75, 0.7)
 	box.add_child(ver)
@@ -178,7 +178,7 @@ func _step_hud(dir: int) -> void:
 
 
 func _cycle_quality() -> void:
-	_config.quality = ((int(_config.quality) + 1) % 3) as MatchConfig.Quality
+	_config.quality = ((int(_config.quality) + 1) % 4) as MatchConfig.Quality
 	_save_and_sync()
 
 
@@ -204,8 +204,11 @@ func _sync_settings_ui() -> void:
 	_sens_val.text = "%.1f" % (_config.sensitivity * 1000.0)
 	_fov_val.text = "%d" % int(_config.base_fov)
 	_hud_val.text = "%d%%" % int(round(_config.hud_scale * 100.0))
-	var qnames: Array[String] = ["LOW", "BALANCED", "HIGH"]
-	_qual_btn.text = "GRAPHICS: %s" % qnames[int(_config.quality)]
+	var qname: String = _config.quality_name()
+	if _config.quality == MatchConfig.Quality.POTATO:
+		_qual_btn.text = "GRAPHICS: POTATO (A32 60FPS)"
+	else:
+		_qual_btn.text = "GRAPHICS: %s" % qname
 	_inv_btn.text = "INVERT Y: %s" % ("ON" if _config.invert_y else "OFF")
 	_mute_btn.text = "AUDIO: %s" % ("OFF" if _config.muted else "ON")
 

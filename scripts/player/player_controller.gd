@@ -1,9 +1,9 @@
 class_name PlayerController
 extends CharacterBody3D
 
-## First-person tactical soldier controller with Squad/Arma stance mechanics
-## (stand, crouch, prone), inertia, lean, tactical sprint, stamina, landing
-## impact, wall pullback probing and footsteps.
+## First-person tactical soldier controller with Squad/Arma stance progression
+## (Down: Stand->Crouch->Prone, Up: Prone->Crouch->Stand->Jump), auto-sprint,
+## inertia, lean, stamina, landing impact, wall pullback and footsteps.
 
 enum Stance {
 	STAND,
@@ -15,10 +15,10 @@ const STAND_SPEED: float = 4.6
 const SPRINT_SPEED: float = 7.0
 const CROUCH_SPEED: float = 2.95
 const PRONE_SPEED: float = 1.45
-const JUMP_VELOCITY: float = 4.7
+const JUMP_VELOCITY: float = 4.9
 const GRAVITY: float = 14.5
-const ACCEL_GROUND: float = 11.0
-const DECEL_GROUND: float = 12.5
+const ACCEL_GROUND: float = 11.5
+const DECEL_GROUND: float = 13.0
 const STAND_EYE_Y: float = 1.62
 const CROUCH_EYE_Y: float = 1.04
 const PRONE_EYE_Y: float = 0.44
@@ -37,7 +37,7 @@ var wall_pullback: float = 0.0
 var camera_rig: PlayerCamera
 var health: PlayerHealth
 var input_hub: PlayerInput
-var artillery_target: Vector3 = Vector3(0.0, 0.0, -30.0)
+var artillery_target: Vector3 = Vector3(0.0, 1.8, 0.0)
 var active_control: bool = true
 var weapon_system: Node3D
 var grenade_system: Node3D
@@ -47,9 +47,11 @@ var _col_shape: CollisionShape3D
 var _bob_phase: float = 0.0
 var _step_accum: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
+var _spawn_yaw: float = 0.0
 var _sound_key: StringName = &"shot_rifle"
 var _was_on_floor: bool = true
 var _last_air_vy: float = 0.0
+var _pending_jump: bool = false
 
 
 func _ready() -> void:
@@ -92,6 +94,10 @@ func _physics_process(delta: float) -> void:
 	)
 	if input_hub.map_pressed:
 		EventBus.deploy_map_requested.emit()
+	if input_hub.tab_pressed:
+		EventBus.scoreboard_toggled.emit()
+	if input_hub.loadout_pressed:
+		EventBus.loadout_requested.emit()
 	input_hub.consume_one_shots()
 
 
@@ -112,9 +118,11 @@ func attach_systems(weapons: Node3D, grenades: Node3D) -> void:
 	grenade_system = grenades
 
 
-func set_spawn_position(pos: Vector3) -> void:
+func set_spawn_position(pos: Vector3, yaw: float = 0.0) -> void:
 	_spawn_pos = pos
+	_spawn_yaw = yaw
 	global_position = pos
+	rotation = Vector3(0.0, yaw, 0.0)
 	velocity = Vector3.ZERO
 	if camera_rig != null:
 		camera_rig.position.y = STAND_EYE_Y
@@ -123,13 +131,17 @@ func set_spawn_position(pos: Vector3) -> void:
 func reset_player() -> void:
 	global_position = _spawn_pos
 	velocity = Vector3.ZERO
-	rotation = Vector3.ZERO
+	rotation = Vector3(0.0, _spawn_yaw, 0.0)
 	stance = Stance.STAND
 	stamina = 1.0
 	ads_factor = 0.0
 	wall_pullback = 0.0
 	_was_on_floor = true
 	_last_air_vy = 0.0
+	_pending_jump = false
+	if _capsule != null:
+		_capsule.height = STAND_CAPSULE_H
+		_col_shape.position.y = STAND_CAPSULE_H * 0.5
 	if camera_rig != null:
 		camera_rig.position.y = STAND_EYE_Y
 		camera_rig.reset_angles()
@@ -157,6 +169,10 @@ func get_eye_position() -> Vector3:
 	return camera_rig.camera.global_position
 
 
+func get_capsule_height() -> float:
+	return _capsule.height if _capsule != null else STAND_CAPSULE_H
+
+
 func _build_body() -> void:
 	_capsule = CapsuleShape3D.new()
 	_capsule.radius = 0.34
@@ -168,13 +184,27 @@ func _build_body() -> void:
 
 
 func _handle_stance_input() -> void:
-	if input_hub.crouch_pressed:
-		stance = Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH
-	if input_hub.prone_pressed:
-		stance = Stance.STAND if stance == Stance.PRONE else Stance.PRONE
+	_pending_jump = false
+	if input_hub.stance_down_pressed:
+		if stance == Stance.STAND:
+			stance = Stance.CROUCH
+		elif stance == Stance.CROUCH:
+			stance = Stance.PRONE
+	elif input_hub.stance_up_pressed:
+		if stance == Stance.PRONE:
+			stance = Stance.CROUCH
+		elif stance == Stance.CROUCH:
+			stance = Stance.STAND
+		else:
+			_pending_jump = true
 	if input_hub.heal_pressed:
 		health.start_heal()
-	if input_hub.sprinting and input_hub.move_vector.y > 0.2 and stance != Stance.STAND:
+	if (
+		input_hub.sprinting
+		and input_hub.move_vector.y > 0.35
+		and not input_hub.ads_held
+		and stance != Stance.STAND
+	):
 		stance = Stance.STAND
 
 
@@ -213,9 +243,9 @@ func _apply_movement(delta: float) -> void:
 	)
 	is_sprinting_now = can_sprint
 	if is_sprinting_now:
-		stamina = maxf(0.0, stamina - delta * 0.20)
+		stamina = maxf(0.0, stamina - delta * 0.19)
 	else:
-		stamina = minf(1.0, stamina + delta * 0.16)
+		stamina = minf(1.0, stamina + delta * 0.17)
 
 	var max_speed: float = _current_max_speed()
 	var target_vel: Vector3 = wish_dir * max_speed
@@ -227,7 +257,7 @@ func _apply_movement(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 		_last_air_vy = velocity.y
-	elif input_hub.jump_pressed and stance == Stance.STAND:
+	elif _pending_jump and stance == Stance.STAND:
 		velocity.y = JUMP_VELOCITY
 
 	move_and_slide()
@@ -315,7 +345,7 @@ func _update_weapon_and_actions(delta: float) -> void:
 				true
 			)
 	if input_hub.artillery_pressed:
-		EventBus.artillery_strike_requested.emit(artillery_target, 12.0)
+		EventBus.artillery_strike_requested.emit(artillery_target, 14.0)
 
 
 func _compute_head_bob(delta: float) -> Vector3:

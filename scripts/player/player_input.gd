@@ -1,19 +1,22 @@
 class_name PlayerInput
 extends Node
 
-## Unified input layer combining multi-touch mobile input and desktop
-## keyboard/mouse. Look deltas are consumed atomically inside _physics_process
-## via consume_look_delta() so frame-rate vs physics-tick ordering can NEVER
-## drop touch-drag camera rotation on 60/90/120 Hz Android screens.
+## Unified input layer combining multi-touch mobile input (with auto-sprint >85%
+## joystick push, sprint lock toggle, stance Up/Down and TAB/KIT triggers) and
+## desktop keyboard/mouse. Look deltas are consumed atomically inside
+## _physics_process so touch-drag camera rotation is never dropped.
+
+const AUTO_SPRINT_THRESHOLD: float = 0.85
 
 var move_vector: Vector2 = Vector2.ZERO
 var look_delta: Vector2 = Vector2.ZERO
 var firing: bool = false
 var ads_held: bool = false
 var sprinting: bool = false
-var crouch_pressed: bool = false
-var prone_pressed: bool = false
-var jump_pressed: bool = false
+var auto_sprinting: bool = false
+var sprint_lock_active: bool = false
+var stance_up_pressed: bool = false
+var stance_down_pressed: bool = false
 var reload_pressed: bool = false
 var fire_mode_pressed: bool = false
 var lean_axis: float = 0.0
@@ -24,6 +27,8 @@ var throw_smoke_pressed: bool = false
 var heal_pressed: bool = false
 var artillery_pressed: bool = false
 var map_pressed: bool = false
+var tab_pressed: bool = false
+var loadout_pressed: bool = false
 var pause_pressed: bool = false
 
 var sensitivity: float = 0.0046
@@ -34,7 +39,6 @@ var _touch_look_accum: Vector2 = Vector2.ZERO
 var _mouse_look_accum: Vector2 = Vector2.ZERO
 var _touch_fire: bool = false
 var _touch_ads: bool = false
-var _touch_sprint: bool = false
 var _touch_lean: float = 0.0
 
 
@@ -61,7 +65,8 @@ func poll_frame_state() -> Vector2:
 	if kb_move.length_squared() > 1.0:
 		kb_move = kb_move.normalized()
 
-	move_vector = _touch_move if _touch_move.length_squared() > 0.005 else kb_move
+	var using_touch: bool = _touch_move.length_squared() > 0.005
+	move_vector = _touch_move if using_touch else kb_move
 	firing = (
 		_touch_fire
 		or (
@@ -70,7 +75,12 @@ func poll_frame_state() -> Vector2:
 		)
 	)
 	ads_held = _touch_ads or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	sprinting = _touch_sprint or Input.is_physical_key_pressed(KEY_SHIFT)
+	auto_sprinting = using_touch and _touch_move.y > AUTO_SPRINT_THRESHOLD
+	sprinting = (
+		auto_sprinting
+		or (sprint_lock_active and move_vector.y > 0.25)
+		or Input.is_physical_key_pressed(KEY_SHIFT)
+	)
 
 	var kb_lean: float = 0.0
 	if Input.is_physical_key_pressed(KEY_Q):
@@ -108,20 +118,20 @@ func set_touch_ads(held: bool) -> void:
 	_touch_ads = held
 
 
-func set_touch_sprint(held: bool) -> void:
-	_touch_sprint = held
+func toggle_sprint_lock() -> void:
+	sprint_lock_active = not sprint_lock_active
 
 
 func set_touch_lean(value: float) -> void:
 	_touch_lean = clampf(value, -1.0, 1.0)
 
 
-func trigger_crouch() -> void:
-	crouch_pressed = true
+func trigger_stance_up() -> void:
+	stance_up_pressed = true
 
 
-func trigger_prone() -> void:
-	prone_pressed = true
+func trigger_stance_down() -> void:
+	stance_down_pressed = true
 
 
 func trigger_reload() -> void:
@@ -148,10 +158,17 @@ func trigger_map() -> void:
 	map_pressed = true
 
 
+func trigger_tab() -> void:
+	tab_pressed = true
+
+
+func trigger_loadout() -> void:
+	loadout_pressed = true
+
+
 func consume_one_shots() -> void:
-	crouch_pressed = false
-	prone_pressed = false
-	jump_pressed = false
+	stance_up_pressed = false
+	stance_down_pressed = false
 	reload_pressed = false
 	fire_mode_pressed = false
 	switch_weapon_slot = -1
@@ -161,6 +178,8 @@ func consume_one_shots() -> void:
 	heal_pressed = false
 	artillery_pressed = false
 	map_pressed = false
+	tab_pressed = false
+	loadout_pressed = false
 	pause_pressed = false
 
 
@@ -170,8 +189,9 @@ func clear_held() -> void:
 	_mouse_look_accum = Vector2.ZERO
 	_touch_fire = false
 	_touch_ads = false
-	_touch_sprint = false
 	_touch_lean = 0.0
+	sprint_lock_active = false
+	auto_sprinting = false
 	move_vector = Vector2.ZERO
 	look_delta = Vector2.ZERO
 	firing = false
@@ -183,12 +203,10 @@ func clear_held() -> void:
 
 func _handle_key_pressed(keycode: Key) -> void:
 	match keycode:
-		KEY_C:
-			crouch_pressed = true
-		KEY_Z:
-			prone_pressed = true
+		KEY_C, KEY_Z:
+			stance_down_pressed = true
 		KEY_SPACE:
-			jump_pressed = true
+			stance_up_pressed = true
 		KEY_R:
 			reload_pressed = true
 		KEY_V:
@@ -209,5 +227,9 @@ func _handle_key_pressed(keycode: Key) -> void:
 			artillery_pressed = true
 		KEY_M:
 			map_pressed = true
+		KEY_TAB:
+			tab_pressed = true
+		KEY_L:
+			loadout_pressed = true
 		KEY_ESCAPE:
 			pause_pressed = true

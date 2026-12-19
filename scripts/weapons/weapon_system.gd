@@ -18,7 +18,8 @@ var _is_reloading: bool = false
 var _shot_counter: int = 0
 var _bloom: float = 0.0
 var _trigger_was_held: bool = false
-var _is_recon: bool = false
+var _reserve_mult: float = 1.0
+var _ads_fov_delta: float = 0.0
 var _base_fov: float = 74.0
 var _projectile_pool: ObjectPool = null
 var _effects: EffectsPool = null
@@ -44,7 +45,7 @@ func reset_weapons() -> void:
 	_auto_mode.clear()
 	for w in _weapons:
 		_mag_ammo.append(w.mag_size)
-		_reserve_ammo.append(w.reserve_ammo)
+		_reserve_ammo.append(int(round(float(w.reserve_ammo) * _reserve_mult)))
 		_auto_mode.append(w.allow_auto)
 	_current_index = 0
 	_fire_cooldown = 0.0
@@ -104,9 +105,14 @@ func tick_weapon(delta: float, input: PlayerInput, player: PlayerController) -> 
 
 
 func configure_loadout(
-	primary_id: StringName, sidearm_id: StringName, is_recon: bool, base_fov: float
+	primary_id: StringName,
+	sidearm_id: StringName,
+	reserve_mult: float,
+	ads_fov_delta: float,
+	base_fov: float
 ) -> void:
-	_is_recon = is_recon
+	_reserve_mult = clampf(reserve_mult, 0.5, 2.5)
+	_ads_fov_delta = clampf(ads_fov_delta, -20.0, 10.0)
 	_base_fov = base_fov
 	_weapons = [WeaponCatalog.get_by_id(primary_id), WeaponCatalog.get_by_id(sidearm_id)]
 	reset_weapons()
@@ -116,8 +122,9 @@ func get_target_fov() -> float:
 	if _weapons.is_empty():
 		return _base_fov
 	var w: WeaponData = _weapons[_current_index]
-	var ads_fov: float = w.ads_fov - (8.0 if _is_recon and not w.is_pistol else 0.0)
-	return lerpf(_base_fov, maxf(32.0, ads_fov), _current_ads_hint())
+	var delta_fov: float = _ads_fov_delta if not w.is_pistol else 0.0
+	var ads_fov: float = w.ads_fov + delta_fov
+	return lerpf(_base_fov, maxf(30.0, ads_fov), _current_ads_hint())
 
 
 func get_crosshair_spread() -> float:

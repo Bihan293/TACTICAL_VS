@@ -1,10 +1,10 @@
 class_name BotAgent
 extends CharacterBody3D
 
-## Articulated tactical soldier (enemy or friendly ally) driven by a 5 Hz
-## decision tick (Game.AI_TICK_INTERVAL). Uses CoverRegistry reservations,
-## multi-ray obstacle avoidance steering, crouch behind low cover, tracer
-## bursts, suppression reactions and anatomical head/torso hitboxes.
+## Articulated tactical soldier (enemy or friendly ally) driven by a staggered
+## 5 Hz decision tick (Game.AI_TICK_INTERVAL). Uses CoverRegistry reservations,
+## SmokeRegistry LOS blocking, multi-ray steering, sector objective pushing,
+## crouch behind low cover, combat stats (K/D/A/score) and safe respawn.
 
 enum State {
 	PATROL,
@@ -28,25 +28,38 @@ enum Team {
 }
 
 const MAX_HP: float = 100.0
-const MOVE_SPEED: float = 3.6
+const MOVE_SPEED: float = 3.65
 const GRAVITY: float = 14.5
 const MAG_SIZE: int = 24
-const RELOAD_SEC: float = 2.4
+const RELOAD_SEC: float = 2.35
+const ASSIST_WINDOW_SEC: float = 10.0
 
 var state: State = State.PATROL
 var role: Role = Role.RIFLEMAN
 var team: Team = Team.ENEMY
+var display_name: String = "Bot"
+var role_label: String = "RIF"
 var hp: float = MAX_HP
 var suppression: float = 0.0
 var is_dead: bool = false
+var dead_time: float = 0.0
+var kills: int = 0
+var deaths: int = 0
+var assists: int = 0
+var score: int = 0
+var captures: int = 0
 var last_known_target: Vector3 = Vector3.ZERO
 var has_target_sight: bool = false
 
 var _home_pos: Vector3 = Vector3.ZERO
+var _home_yaw: float = 0.0
 var _move_goal: Vector3 = Vector3.ZERO
+var _objective_goal: Vector3 = Vector3.ZERO
+var _has_objective: bool = false
 var _steer_dir: Vector3 = Vector3.ZERO
 var _cover_id: int = -1
 var _cover_registry: CoverRegistry
+var _smoke_registry: SmokeRegistry
 var _target_node: Node3D
 var _target_provider: Callable
 var _projectile_pool: ObjectPool
@@ -59,6 +72,8 @@ var _reload_timer: float = 0.0
 var _burst_left: int = 0
 var _fire_timer: float = 0.0
 var _tick_timer: float = 0.0
+var _life_clock: float = 0.0
+var _recent_damagers: Dictionary = {}
 var _visual: SoldierVisual
 var _col_shape: CollisionShape3D
 var _hitboxes: Array[HitZone] = []
@@ -74,7 +89,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_life_clock += delta
 	if is_dead:
+		dead_time += delta
 		_visual.update_pose(delta, 0.0, false)
 		return
 	suppression = maxf(0.0, suppression - delta * 0.24)
@@ -104,15 +121,33 @@ func configure_difficulty(dmg_scale: float, spread_scale: float, cast_shadow: bo
 	_cast_shadow = cast_shadow
 
 
+func set_identity(
+	nick: String, role_txt: String, stagger_offset: float, smoke_registry: SmokeRegistry
+) -> void:
+	display_name = nick
+	role_label = role_txt
+	_tick_timer = clampf(stagger_offset, 0.0, Game.AI_TICK_INTERVAL)
+	_smoke_registry = smoke_registry
+
+
+func set_objective_goal(goal_pos: Vector3) -> void:
+	_objective_goal = goal_pos
+	_has_objective = true
+	if state == State.PATROL and not has_target_sight:
+		_move_goal = goal_pos
+
+
 func setup(
 	spawn_pos: Vector3,
 	bot_role: Role,
 	bot_team: Team,
 	cover_registry: CoverRegistry,
 	projectile_pool: ObjectPool,
-	target_provider: Callable
+	target_provider: Callable,
+	yaw: float = 0.0
 ) -> void:
 	_home_pos = spawn_pos
+	_home_yaw = yaw
 	_move_goal = spawn_pos
 	role = bot_role
 	team = bot_team
@@ -124,12 +159,22 @@ func setup(
 	collision_mask = Game.MASK_ENEMY_BODY
 	_bot_weapon_data = _make_bot_weapon()
 	_visual.build(team == Team.ENEMY, role == Role.AUTORIFLE, _cast_shadow)
-	global_position = spawn_pos
-	reset_bot()
+	reset_bot(true)
 
 
-func reset_bot() -> void:
+func reset_bot(clear_stats: bool = false) -> void:
+	if clear_stats:
+		kills = 0
+		deaths = 0
+		assists = 0
+		score = 0
+		captures = 0
+	respawn_at(_home_pos, _home_yaw)
+
+
+func respawn_at(pos: Vector3, yaw: float = 0.0) -> void:
 	is_dead = false
+	dead_time = 0.0
 	hp = MAX_HP
 	suppression = 0.0
 	state = State.PATROL
@@ -139,9 +184,11 @@ func reset_bot() -> void:
 	_reload_timer = 0.0
 	_burst_left = 0
 	_fire_timer = 0.0
-	_move_goal = _home_pos
+	_recent_damagers.clear()
+	_move_goal = _objective_goal if _has_objective else pos
 	_steer_dir = Vector3.ZERO
-	global_position = _home_pos
+	global_position = pos
+	rotation = Vector3(0.0, yaw, 0.0)
 	velocity = Vector3.ZERO
 	if _cover_registry != null:
 		_cover_registry.release_for_bot(self)
@@ -154,6 +201,21 @@ func reset_bot() -> void:
 		hz.set_deferred("monitorable", team == Team.ENEMY)
 
 
+func consume_recent_assisters(killer: Node3D) -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	var killer_id: int = killer.get_instance_id() if killer != null else -1
+	for key in _recent_damagers.keys():
+		var entry: Dictionary = _recent_damagers[key] as Dictionary
+		var t: float = float(entry["t"])
+		var node: Variant = entry["node"]
+		if _life_clock - t <= ASSIST_WINDOW_SEC and node is Node3D and is_instance_valid(node):
+			var attacker: Node3D = node as Node3D
+			if attacker.get_instance_id() != killer_id and attacker != self:
+				result.append(attacker)
+	_recent_damagers.clear()
+	return result
+
+
 func apply_damage(
 	amount: float, hit_pos: Vector3, killer: Node3D, is_headshot: bool = false
 ) -> bool:
@@ -164,6 +226,7 @@ func apply_damage(
 	if _visual != null:
 		_visual.trigger_stagger()
 	if killer != null and is_instance_valid(killer):
+		_recent_damagers[killer.get_instance_id()] = {"node": killer, "t": _life_clock}
 		last_known_target = killer.global_position
 		if state == State.PATROL:
 			state = State.SEEK_COVER
@@ -215,14 +278,20 @@ func _ai_tick() -> void:
 	_target_node = _select_nearest_target()
 	if _target_node == null:
 		has_target_sight = false
-		_steer_dir = Vector3.ZERO
+		if _has_objective:
+			_move_goal = _objective_goal
+			_steer_dir = _compute_avoidance_dir()
+		else:
+			_steer_dir = Vector3.ZERO
 		return
 
 	var dist: float = global_position.distance_to(_target_node.global_position)
-	has_target_sight = dist < 70.0 and _check_los_to(_target_node)
+	has_target_sight = dist < 82.0 and _check_los_to(_target_node)
 	if has_target_sight:
 		last_known_target = _target_node.global_position
-	elif team == Team.ALLY and dist > 18.0:
+	elif _has_objective and (state == State.PATROL or dist > 26.0):
+		_move_goal = _objective_goal
+	elif team == Team.ALLY and dist > 20.0:
 		_move_goal = _target_node.global_position.lerp(global_position, 0.45)
 
 	if _ammo <= 0 and state != State.RELOAD:
@@ -242,16 +311,20 @@ func _update_fsm(dist: float) -> void:
 				state = State.ENGAGE
 				_pick_cover()
 		State.SEEK_COVER:
-			if _cover_id >= 0 and global_position.distance_to(_move_goal) < 1.3:
+			if _cover_id >= 0 and global_position.distance_to(_move_goal) < 1.5:
 				state = State.SUPPRESS if role == Role.AUTORIFLE else State.ENGAGE
 		State.ENGAGE, State.SUPPRESS:
 			if has_target_sight and _burst_left <= 0 and suppression < 0.72:
 				_burst_left = 5 if role == Role.AUTORIFLE else 3
-			elif not has_target_sight and role == Role.FLANKER:
-				state = State.FLANK
-				_pick_cover()
+			elif not has_target_sight:
+				if role == Role.FLANKER:
+					state = State.FLANK
+					_pick_cover()
+				elif _has_objective:
+					state = State.PATROL
+					_move_goal = _objective_goal
 		State.FLANK:
-			if has_target_sight and dist < 24.0:
+			if has_target_sight and dist < 30.0:
 				state = State.ENGAGE
 				_burst_left = 3
 
@@ -284,6 +357,8 @@ func _check_los_to(target: Node3D) -> bool:
 	var eye_to: Vector3 = target.global_position + Vector3(0.0, 1.25, 0.0)
 	if target.has_method("get_eye_position"):
 		eye_to = target.call("get_eye_position") as Vector3
+	if _smoke_registry != null and _smoke_registry.segment_blocked(eye_from, eye_to):
+		return false
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		eye_from, eye_to, Game.MASK_WORLD_BLOCKERS
 	)
@@ -293,20 +368,20 @@ func _check_los_to(target: Node3D) -> bool:
 func _compute_avoidance_dir() -> Vector3:
 	var to_goal: Vector3 = _move_goal - global_position
 	to_goal.y = 0.0
-	if to_goal.length() < 0.65:
+	if to_goal.length() < 0.75:
 		return Vector3.ZERO
 	var desired: Vector3 = to_goal.normalized()
 	var origin: Vector3 = global_position + Vector3(0.0, 0.9, 0.0)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var q_fwd: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin, origin + desired * 2.4, Game.MASK_WORLD_BLOCKERS
+		origin, origin + desired * 2.5, Game.MASK_WORLD_BLOCKERS
 	)
 	if space.intersect_ray(q_fwd).is_empty():
 		return desired
 	var left_dir: Vector3 = desired.rotated(Vector3.UP, 0.72)
 	var right_dir: Vector3 = desired.rotated(Vector3.UP, -0.72)
 	var q_l: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin, origin + left_dir * 2.6, Game.MASK_WORLD_BLOCKERS
+		origin, origin + left_dir * 2.8, Game.MASK_WORLD_BLOCKERS
 	)
 	if space.intersect_ray(q_l).is_empty():
 		return left_dir
@@ -326,6 +401,8 @@ func _pick_cover() -> void:
 	elif role == Role.FLANKER and threat != Vector3.ZERO:
 		var side: Vector3 = (global_position - threat).cross(Vector3.UP).normalized()
 		_move_goal = threat + side * 14.0
+	elif _has_objective:
+		_move_goal = _objective_goal
 
 
 func _update_reload_and_fire(delta: float) -> void:
@@ -394,6 +471,8 @@ func _move_toward_goal(delta: float) -> void:
 
 func _die(killer: Node3D, _hit_pos: Vector3, _is_headshot: bool) -> void:
 	is_dead = true
+	dead_time = 0.0
+	deaths += 1
 	state = State.DEAD
 	if _cover_registry != null:
 		_cover_registry.release_for_bot(self)
@@ -438,7 +517,7 @@ func _make_bot_weapon() -> WeaponData:
 		w.damage = 16.0
 	else:
 		w.damage = (12.0 if role == Role.AUTORIFLE else 10.0) * _damage_scale
-	w.muzzle_velocity = 145.0
+	w.muzzle_velocity = 148.0
 	w.gravity_scale = 0.45
 	w.penetration = 0.65
 	w.suppression_power = 0.20

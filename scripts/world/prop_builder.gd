@@ -2,18 +2,22 @@ class_name PropBuilder
 extends RefCounted
 
 ## Places validated GLB models from AssetLibrary with accurate static physics
-## colliders, surface metadata (concrete/metal/sand/wood), shadow policy and
-## mobile visibility ranges.
+## colliders, surface metadata, shadow policy, distance scaling for Potato Mode,
+## and MultiMeshInstance3D batching for repeated visual clutter.
 
 var _parent: Node3D
 var _mats: SurfaceMaterials
 var _shadows_on: bool = true
+var _dist_scale: float = 1.0
 
 
-func setup(parent: Node3D, mats: SurfaceMaterials, shadows_on: bool = true) -> void:
+func setup(
+	parent: Node3D, mats: SurfaceMaterials, shadows_on: bool = true, dist_scale: float = 1.0
+) -> void:
 	_parent = parent
 	_mats = mats
 	_shadows_on = shadows_on
+	_dist_scale = clampf(dist_scale, 0.4, 1.0)
 
 
 func add_solid_box(
@@ -22,11 +26,13 @@ func add_solid_box(
 	size: Vector3,
 	mat: StandardMaterial3D,
 	surface: StringName,
-	cast_shadow: bool = true
+	cast_shadow: bool = true,
+	rot_rad: Vector3 = Vector3.ZERO
 ) -> StaticBody3D:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = node_name
 	body.position = pos
+	body.rotation = rot_rad
 	body.collision_layer = Game.LAYER_WORLD_STATIC
 	body.collision_mask = 0
 	body.set_meta(&"surface", surface)
@@ -67,6 +73,34 @@ func add_visual_box(
 	_parent.add_child(mesh)
 
 
+func add_multimesh_boxes(
+	node_name: String,
+	box_size: Vector3,
+	mat: StandardMaterial3D,
+	transforms: Array[Transform3D],
+	vis_end: float = 0.0
+) -> void:
+	if transforms.is_empty():
+		return
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = box_size
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+	var inst: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	inst.name = node_name
+	inst.multimesh = mm
+	inst.material_override = mat
+	inst.layers = Game.RENDER_WORLD
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis_end > 0.0:
+		inst.visibility_range_end = vis_end * _dist_scale
+	_parent.add_child(inst)
+
+
 func add_glb_prop(
 	node_name: String,
 	glb_path: String,
@@ -87,8 +121,9 @@ func add_glb_prop(
 	body.set_meta(&"surface", surface)
 	body.set_meta(&"penetrable", false)
 
+	var scaled_vis: float = vis_end * _dist_scale if vis_end > 0.0 else 0.0
 	var model: Node3D = AssetLibrary.instantiate_model(
-		glb_path, Game.RENDER_WORLD, cast_shadow and _shadows_on, 180.0, vis_end
+		glb_path, Game.RENDER_WORLD, cast_shadow and _shadows_on, 180.0, scaled_vis
 	)
 	body.add_child(model)
 
@@ -114,7 +149,9 @@ func add_house(node_name: String, kind: String, pos: Vector3, rot_y_deg: float) 
 				rot_y_deg,
 				Vector3(8.5, 5.2, 6.6),
 				2.6,
-				Game.SURFACE_CONCRETE
+				Game.SURFACE_CONCRETE,
+				true,
+				220.0
 			)
 		"ruined":
 			add_glb_prop(
@@ -124,7 +161,9 @@ func add_house(node_name: String, kind: String, pos: Vector3, rot_y_deg: float) 
 				rot_y_deg,
 				Vector3(9.2, 6.5, 8.2),
 				3.25,
-				Game.SURFACE_CONCRETE
+				Game.SURFACE_CONCRETE,
+				true,
+				220.0
 			)
 		_:
 			add_glb_prop(
@@ -134,7 +173,9 @@ func add_house(node_name: String, kind: String, pos: Vector3, rot_y_deg: float) 
 				rot_y_deg,
 				Vector3(9.2, 8.4, 8.2),
 				4.2,
-				Game.SURFACE_CONCRETE
+				Game.SURFACE_CONCRETE,
+				true,
+				220.0
 			)
 
 
@@ -148,7 +189,9 @@ func add_vehicle(node_name: String, kind: String, pos: Vector3, rot_y_deg: float
 				rot_y_deg,
 				Vector3(2.35, 2.0, 4.9),
 				1.0,
-				Game.SURFACE_METAL
+				Game.SURFACE_METAL,
+				true,
+				175.0
 			)
 		"sedan":
 			add_glb_prop(
@@ -158,7 +201,9 @@ func add_vehicle(node_name: String, kind: String, pos: Vector3, rot_y_deg: float
 				rot_y_deg,
 				Vector3(2.0, 1.6, 4.6),
 				0.8,
-				Game.SURFACE_METAL
+				Game.SURFACE_METAL,
+				true,
+				160.0
 			)
 		"hatchback":
 			add_glb_prop(
@@ -168,7 +213,9 @@ func add_vehicle(node_name: String, kind: String, pos: Vector3, rot_y_deg: float
 				rot_y_deg,
 				Vector3(1.95, 1.6, 4.2),
 				0.8,
-				Game.SURFACE_METAL
+				Game.SURFACE_METAL,
+				true,
+				160.0
 			)
 		"van":
 			add_glb_prop(
@@ -178,27 +225,33 @@ func add_vehicle(node_name: String, kind: String, pos: Vector3, rot_y_deg: float
 				rot_y_deg,
 				Vector3(2.1, 2.0, 5.0),
 				1.0,
-				Game.SURFACE_METAL
+				Game.SURFACE_METAL,
+				true,
+				165.0
 			)
 		"burned_van":
 			add_glb_prop(
 				node_name,
 				"vehicles/car_burned_van.glb",
-				pos + Vector3(0, -0.06, 0),
+				pos + Vector3(0.0, -0.06, 0.0),
 				rot_y_deg,
 				Vector3(2.1, 1.9, 5.0),
 				0.95,
-				Game.SURFACE_METAL
+				Game.SURFACE_METAL,
+				true,
+				165.0
 			)
 		_:
 			add_glb_prop(
 				node_name,
 				"vehicles/car_burned.glb",
-				pos + Vector3(0, -0.06, 0),
+				pos + Vector3(0.0, -0.06, 0.0),
 				rot_y_deg,
 				Vector3(2.0, 1.55, 4.6),
 				0.78,
-				Game.SURFACE_METAL
+				Game.SURFACE_METAL,
+				true,
+				160.0
 			)
 
 
@@ -210,7 +263,9 @@ func add_sandbag_wall(node_name: String, pos: Vector3, rot_y_deg: float) -> void
 		rot_y_deg,
 		Vector3(3.0, 1.15, 0.95),
 		0.58,
-		Game.SURFACE_SAND
+		Game.SURFACE_SAND,
+		true,
+		150.0
 	)
 
 
@@ -222,7 +277,9 @@ func add_jersey_barrier(node_name: String, pos: Vector3, rot_y_deg: float) -> vo
 		rot_y_deg,
 		Vector3(3.1, 1.05, 0.85),
 		0.52,
-		Game.SURFACE_CONCRETE
+		Game.SURFACE_CONCRETE,
+		true,
+		150.0
 	)
 
 
@@ -234,7 +291,9 @@ func add_road_block(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 		rot_y_deg,
 		Vector3(2.5, 0.85, 0.75),
 		0.42,
-		Game.SURFACE_CONCRETE
+		Game.SURFACE_CONCRETE,
+		false,
+		135.0
 	)
 
 
@@ -248,7 +307,7 @@ func add_tank_trap(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 		0.65,
 		Game.SURFACE_METAL,
 		false,
-		95.0
+		105.0
 	)
 
 
@@ -265,7 +324,7 @@ func add_barrel(node_name: String, variant: String, pos: Vector3) -> void:
 		0.45,
 		Game.SURFACE_METAL,
 		false,
-		80.0
+		90.0
 	)
 
 
@@ -279,7 +338,7 @@ func add_lamp(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 		3.4,
 		Game.SURFACE_METAL,
 		false,
-		110.0
+		120.0
 	)
 
 
@@ -294,7 +353,7 @@ func add_tree(node_name: String, dead: bool, pos: Vector3, rot_y_deg: float) -> 
 		2.25,
 		Game.SURFACE_WOOD,
 		false,
-		120.0
+		140.0
 	)
 
 
@@ -308,7 +367,7 @@ func add_rubble(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 		0.45,
 		Game.SURFACE_CONCRETE,
 		false,
-		90.0
+		105.0
 	)
 
 
@@ -322,27 +381,25 @@ func add_ammo_box(node_name: String, pos: Vector3, rot_y_deg: float) -> void:
 		0.0,
 		Game.SURFACE_METAL,
 		false,
-		50.0
+		55.0
 	)
 
 
 func add_distant_skyline() -> void:
-	var skyline: Array[Dictionary] = [
-		{"pos": Vector3(-58.0, 14.0, -78.0), "size": Vector3(22.0, 28.0, 16.0)},
-		{"pos": Vector3(-24.0, 19.0, -82.0), "size": Vector3(20.0, 38.0, 18.0)},
-		{"pos": Vector3(8.0, 13.0, -78.0), "size": Vector3(24.0, 26.0, 16.0)},
-		{"pos": Vector3(44.0, 21.0, -80.0), "size": Vector3(22.0, 42.0, 18.0)},
-		{"pos": Vector3(-76.0, 15.0, -28.0), "size": Vector3(16.0, 30.0, 26.0)},
-		{"pos": Vector3(-78.0, 12.0, 16.0), "size": Vector3(18.0, 24.0, 28.0)},
-		{"pos": Vector3(76.0, 16.0, -24.0), "size": Vector3(16.0, 32.0, 28.0)},
-		{"pos": Vector3(78.0, 14.0, 20.0), "size": Vector3(18.0, 28.0, 26.0)},
-		{"pos": Vector3(0.0, 15.0, 82.0), "size": Vector3(38.0, 30.0, 16.0)},
+	var skyline: Array[Transform3D] = []
+	var specs: Array[Dictionary] = [
+		{"pos": Vector3(-86.0, 18.0, -124.0), "scale": Vector3(34.0, 36.0, 22.0)},
+		{"pos": Vector3(-34.0, 24.0, -130.0), "scale": Vector3(30.0, 48.0, 24.0)},
+		{"pos": Vector3(20.0, 16.0, -124.0), "scale": Vector3(34.0, 32.0, 22.0)},
+		{"pos": Vector3(78.0, 26.0, -128.0), "scale": Vector3(32.0, 52.0, 24.0)},
+		{"pos": Vector3(-128.0, 19.0, -48.0), "scale": Vector3(22.0, 38.0, 36.0)},
+		{"pos": Vector3(-130.0, 15.0, 26.0), "scale": Vector3(24.0, 30.0, 38.0)},
+		{"pos": Vector3(128.0, 21.0, -42.0), "scale": Vector3(22.0, 42.0, 38.0)},
+		{"pos": Vector3(130.0, 17.0, 32.0), "scale": Vector3(24.0, 34.0, 36.0)},
+		{"pos": Vector3(-40.0, 18.0, 128.0), "scale": Vector3(36.0, 36.0, 22.0)},
+		{"pos": Vector3(44.0, 20.0, 128.0), "scale": Vector3(36.0, 40.0, 22.0)},
 	]
-	for i in range(skyline.size()):
-		var cfg: Dictionary = skyline[i]
-		add_visual_box(
-			"Skyline_%d" % i,
-			cfg["pos"] as Vector3,
-			cfg["size"] as Vector3,
-			_mats.concrete_dark if (i % 2) == 0 else _mats.brick
-		)
+	for s in specs:
+		var basis: Basis = Basis.IDENTITY.scaled(s["scale"] as Vector3)
+		skyline.append(Transform3D(basis, s["pos"] as Vector3))
+	add_multimesh_boxes("SkylineRidge", Vector3.ONE, _mats.concrete_dark, skyline)
