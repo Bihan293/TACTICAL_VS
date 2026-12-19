@@ -195,9 +195,7 @@ func _add_cyl(
 	parent.add_child(inst)
 
 
-func _make_tex_mat(
-	pair: Dictionary, tint: Color, rough: float, metal: float
-) -> StandardMaterial3D:
+func _make_tex_mat(pair: Dictionary, tint: Color, rough: float, metal: float) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = tint
 	mat.roughness = rough

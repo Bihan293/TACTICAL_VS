@@ -465,11 +465,7 @@ func _attach_box_mesh(
 
 
 func _make_box_mesh(
-	node_name: String,
-	pos: Vector3,
-	size: Vector3,
-	mat: StandardMaterial3D,
-	cast_shadow: bool
+	node_name: String, pos: Vector3, size: Vector3, mat: StandardMaterial3D, cast_shadow: bool
 ) -> MeshInstance3D:
 	var inst: MeshInstance3D = MeshInstance3D.new()
 	inst.name = node_name

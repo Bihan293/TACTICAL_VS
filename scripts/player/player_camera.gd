@@ -123,9 +123,7 @@ func update_rig(
 
 	camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 11.5, 0.0, 1.0))
 	_pivot.position = Vector3(
-		_lean_current * LEAN_OFFSET_X + _bob_offset.x,
-		_bob_offset.y + _land_dip,
-		_bob_offset.z
+		_lean_current * LEAN_OFFSET_X + _bob_offset.x, _bob_offset.y + _land_dip, _bob_offset.z
 	)
 	_pivot.rotation = Vector3(
 		_pitch + _recoil_pitch + _flinch_pitch + sway_y + shake_y,

@@ -343,13 +343,16 @@ func _fire_at_target() -> void:
 	if _target_node is PlayerController and (_target_node as PlayerController).stance == 2:
 		spread += 0.025
 	var dir: Vector3 = (
-		base_dir
-		+ Vector3(
-			randf_range(-spread, spread),
-			randf_range(-spread, spread),
-			randf_range(-spread, spread)
+		(
+			base_dir
+			+ Vector3(
+				randf_range(-spread, spread),
+				randf_range(-spread, spread),
+				randf_range(-spread, spread)
+			)
 		)
-	).normalized()
+		. normalized()
+	)
 	var proj: Projectile = _projectile_pool.acquire() as Projectile
 	if proj == null:
 		return

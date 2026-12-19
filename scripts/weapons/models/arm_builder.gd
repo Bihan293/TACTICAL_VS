@@ -6,10 +6,7 @@ extends RefCounted
 
 
 static func build_rifle_arms(
-	parent: Node3D,
-	mats: Dictionary,
-	right_wrist: Vector3,
-	left_wrist: Vector3
+	parent: Node3D, mats: Dictionary, right_wrist: Vector3, left_wrist: Vector3
 ) -> Dictionary:
 	var sleeve_mat: StandardMaterial3D = mats["sleeve"] as StandardMaterial3D
 	var glove_mat: StandardMaterial3D = mats["glove"] as StandardMaterial3D
@@ -19,9 +16,7 @@ static func build_rifle_arms(
 	right_root.name = "RightArmRig"
 	parent.add_child(right_root)
 	var r_elbow: Vector3 = right_wrist + Vector3(0.18, -0.14, 0.30)
-	_build_forearm_segment(
-		right_root, r_elbow, right_wrist, sleeve_mat, glove_mat, skin_mat, 0.038
-	)
+	_build_forearm_segment(right_root, r_elbow, right_wrist, sleeve_mat, glove_mat, skin_mat, 0.038)
 	_build_gloved_grip_hand(right_root, right_wrist, glove_mat, true)
 
 	var left_root: Node3D = Node3D.new()
@@ -34,9 +29,7 @@ static func build_rifle_arms(
 	return {"right_arm": right_root, "left_arm": left_root}
 
 
-static func build_pistol_arms(
-	parent: Node3D, mats: Dictionary, grip_wrist: Vector3
-) -> Dictionary:
+static func build_pistol_arms(parent: Node3D, mats: Dictionary, grip_wrist: Vector3) -> Dictionary:
 	var sleeve_mat: StandardMaterial3D = mats["sleeve"] as StandardMaterial3D
 	var glove_mat: StandardMaterial3D = mats["glove"] as StandardMaterial3D
 	var skin_mat: StandardMaterial3D = mats["skin"] as StandardMaterial3D

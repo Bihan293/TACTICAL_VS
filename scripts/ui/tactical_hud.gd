@@ -158,9 +158,7 @@ func _draw_crosshair() -> void:
 		_crosshair.draw_line(c + Vector2(6, 6), c + Vector2(15, 15), hc, 2.6)
 	if _damage_alpha > 0.05:
 		var arc_col: Color = Color(1.0, 0.18, 0.14, clampf(_damage_alpha, 0.0, 0.85))
-		_crosshair.draw_arc(
-			c, 84.0, _damage_angle - 0.35, _damage_angle + 0.35, 16, arc_col, 5.0
-		)
+		_crosshair.draw_arc(c, 84.0, _damage_angle - 0.35, _damage_angle + 0.35, 16, arc_col, 5.0)
 
 
 func _draw_compass() -> void:
@@ -184,7 +182,12 @@ func _draw_compass() -> void:
 			var label: String = str(cardinals[deg_key])
 			var tsz: Vector2 = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
 			_compass.draw_string(
-				_font, Vector2(px - tsz.x * 0.5, 16), label, HORIZONTAL_ALIGNMENT_CENTER, -1, 13,
+				_font,
+				Vector2(px - tsz.x * 0.5, 16),
+				label,
+				HORIZONTAL_ALIGNMENT_CENTER,
+				-1,
+				13,
 				Color(0.98, 0.94, 0.82, 0.92)
 			)
 	_compass.draw_line(Vector2(w * 0.5, 0), Vector2(w * 0.5, 6), Color(1.0, 0.78, 0.28, 0.95), 2.5)
@@ -318,8 +321,10 @@ func _on_health_changed(
 ) -> void:
 	var ratio: float = clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
 	_hp_bar.size.x = 160.0 * ratio
-	_hp_bar.color = Color(0.86, 0.22, 0.18) if ratio < 0.35 else (
-		Color(0.92, 0.72, 0.22) if ratio < 0.65 else Color(0.28, 0.82, 0.36)
+	_hp_bar.color = (
+		Color(0.86, 0.22, 0.18)
+		if ratio < 0.35
+		else (Color(0.92, 0.72, 0.22) if ratio < 0.65 else Color(0.28, 0.82, 0.36))
 	)
 	var tag: String = " HEAL" if is_healing else (" BLEED" if is_bleeding else "")
 	_hp_label.text = "HP %d | B %d%s" % [ceili(hp), bandages, tag]
@@ -350,8 +355,8 @@ func _on_suppression_changed(actor: Node3D, amount: float) -> void:
 func _on_player_damaged(origin: Vector3, amount: float) -> void:
 	_damage_alpha = clampf(_damage_alpha + amount * 0.022, 0.28, 0.85)
 	if _player != null:
-		var local_dir: Vector3 = _player.global_transform.basis.inverse() * (
-			origin - _player.global_position
+		var local_dir: Vector3 = (
+			_player.global_transform.basis.inverse() * (origin - _player.global_position)
 		)
 		_damage_angle = atan2(local_dir.z, local_dir.x)
 

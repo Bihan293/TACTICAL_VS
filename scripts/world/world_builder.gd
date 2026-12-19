@@ -38,17 +38,29 @@ func reset_destructibles() -> void:
 
 func _build_ground_and_road() -> void:
 	_props.add_solid_box(
-		"Ground", Vector3(0.0, -0.5, 0.0), Vector3(104.0, 1.0, 104.0),
-		_mats.asphalt, Game.SURFACE_ASPHALT, false
+		"Ground",
+		Vector3(0.0, -0.5, 0.0),
+		Vector3(104.0, 1.0, 104.0),
+		_mats.asphalt,
+		Game.SURFACE_ASPHALT,
+		false
 	)
 	# Elevated dirt shoulders and concrete curbs lining the central street
 	_props.add_solid_box(
-		"CurbWest", Vector3(-9.2, 0.12, 8.0), Vector3(0.45, 0.24, 72.0),
-		_mats.concrete, Game.SURFACE_CONCRETE, false
+		"CurbWest",
+		Vector3(-9.2, 0.12, 8.0),
+		Vector3(0.45, 0.24, 72.0),
+		_mats.concrete,
+		Game.SURFACE_CONCRETE,
+		false
 	)
 	_props.add_solid_box(
-		"CurbEast", Vector3(9.2, 0.12, 8.0), Vector3(0.45, 0.24, 72.0),
-		_mats.concrete, Game.SURFACE_CONCRETE, false
+		"CurbEast",
+		Vector3(9.2, 0.12, 8.0),
+		Vector3(0.45, 0.24, 72.0),
+		_mats.concrete,
+		Game.SURFACE_CONCRETE,
+		false
 	)
 	_props.add_visual_box(
 		"SidewalkWest", Vector3(-16.5, 0.06, 6.0), Vector3(14.0, 0.12, 76.0), _mats.dirt
@@ -75,20 +87,32 @@ func _build_ground_and_road() -> void:
 
 func _build_perimeter_and_skyline() -> void:
 	_props.add_solid_box(
-		"WallNorth", Vector3(0.0, 2.8, -50.0), Vector3(102.0, 5.6, 2.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE
+		"WallNorth",
+		Vector3(0.0, 2.8, -50.0),
+		Vector3(102.0, 5.6, 2.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"WallSouth", Vector3(0.0, 2.8, 50.0), Vector3(102.0, 5.6, 2.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE
+		"WallSouth",
+		Vector3(0.0, 2.8, 50.0),
+		Vector3(102.0, 5.6, 2.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"WallEast", Vector3(50.0, 2.8, 0.0), Vector3(2.0, 5.6, 102.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE
+		"WallEast",
+		Vector3(50.0, 2.8, 0.0),
+		Vector3(2.0, 5.6, 102.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"WallWest", Vector3(-50.0, 2.8, 0.0), Vector3(2.0, 5.6, 102.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE
+		"WallWest",
+		Vector3(-50.0, 2.8, 0.0),
+		Vector3(2.0, 5.6, 102.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_distant_skyline()
 
@@ -137,28 +161,47 @@ func _build_courtyard_zone() -> void:
 func _build_checkpoint_zone() -> void:
 	# Main concrete KPP arch with clear central passage and flanking firing bunkers
 	_props.add_solid_box(
-		"KppWallL", Vector3(-9.8, 2.3, -4.0), Vector3(8.8, 4.6, 1.8),
-		_mats.concrete, Game.SURFACE_CONCRETE
+		"KppWallL",
+		Vector3(-9.8, 2.3, -4.0),
+		Vector3(8.8, 4.6, 1.8),
+		_mats.concrete,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"KppWallR", Vector3(9.8, 2.3, -4.0), Vector3(8.8, 4.6, 1.8),
-		_mats.concrete, Game.SURFACE_CONCRETE
+		"KppWallR",
+		Vector3(9.8, 2.3, -4.0),
+		Vector3(8.8, 4.6, 1.8),
+		_mats.concrete,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"KppLintel", Vector3(0.0, 4.1, -4.0), Vector3(12.2, 1.2, 2.0),
-		_mats.concrete_dark, Game.SURFACE_CONCRETE
+		"KppLintel",
+		Vector3(0.0, 4.1, -4.0),
+		Vector3(12.2, 1.2, 2.0),
+		_mats.concrete_dark,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"KppHazardBeam", Vector3(0.0, 3.38, -2.95), Vector3(11.6, 0.34, 0.22),
-		_mats.hazard, Game.SURFACE_METAL, false
+		"KppHazardBeam",
+		Vector3(0.0, 3.38, -2.95),
+		Vector3(11.6, 0.34, 0.22),
+		_mats.hazard,
+		Game.SURFACE_METAL,
+		false
 	)
 	_props.add_solid_box(
-		"KppSideW", Vector3(-13.8, 2.3, -10.0), Vector3(1.5, 4.6, 12.0),
-		_mats.concrete, Game.SURFACE_CONCRETE
+		"KppSideW",
+		Vector3(-13.8, 2.3, -10.0),
+		Vector3(1.5, 4.6, 12.0),
+		_mats.concrete,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_solid_box(
-		"KppSideE", Vector3(13.8, 2.3, -10.0), Vector3(1.5, 4.6, 12.0),
-		_mats.concrete, Game.SURFACE_CONCRETE
+		"KppSideE",
+		Vector3(13.8, 2.3, -10.0),
+		Vector3(1.5, 4.6, 12.0),
+		_mats.concrete,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_sandbag_bunker("KppNestL", Vector3(-6.4, 0.0, -0.8), 4.0, 1.25, 0.0)
 	_props.add_sandbag_bunker("KppNestR", Vector3(6.4, 0.0, -0.8), 4.0, 1.25, 0.0)
@@ -183,8 +226,11 @@ func _build_flank_alley() -> void:
 		"AlleyOuterBldg", Vector3(38.0, 0.0, -2.0), Vector3(10.0, 11.2, 46.0), 0.0, true
 	)
 	_props.add_solid_box(
-		"AlleyInnerWall", Vector3(20.5, 2.1, 4.0), Vector3(1.6, 4.2, 16.0),
-		_mats.brick, Game.SURFACE_CONCRETE
+		"AlleyInnerWall",
+		Vector3(20.5, 2.1, 4.0),
+		Vector3(1.6, 4.2, 16.0),
+		_mats.brick,
+		Game.SURFACE_CONCRETE
 	)
 	_props.add_shipping_container(
 		"AlleyContainer", Vector3(27.5, 0.0, -7.0), Vector3(2.8, 2.8, 7.6), 0.0, true
@@ -211,8 +257,11 @@ func _build_artillery_objective() -> void:
 	)
 	# Tall radio mast landmark with crossbars
 	_props.add_solid_box(
-		"RadioMast", Vector3(-4.0, 8.0, -39.5), Vector3(0.42, 16.0, 0.42),
-		_mats.metal, Game.SURFACE_METAL
+		"RadioMast",
+		Vector3(-4.0, 8.0, -39.5),
+		Vector3(0.42, 16.0, 0.42),
+		_mats.metal,
+		Game.SURFACE_METAL
 	)
 	_props.add_visual_box(
 		"MastCrossA", Vector3(-4.0, 13.8, -39.5), Vector3(3.6, 0.16, 0.16), _mats.metal
