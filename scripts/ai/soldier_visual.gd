@@ -111,9 +111,7 @@ func set_dead(dead: bool) -> void:
 		position = Vector3.ZERO
 
 
-func update_pose(
-	delta: float, h_speed: float, want_crouch: bool, want_prone: bool = false
-) -> void:
+func update_pose(delta: float, h_speed: float, want_crouch: bool, want_prone: bool = false) -> void:
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0 and _flash != null:

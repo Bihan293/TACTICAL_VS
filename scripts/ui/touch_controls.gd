@@ -60,8 +60,8 @@ func _draw() -> void:
 	var joy_rest: Vector2 = _layout.get("joy", Vector2(120.0, 580.0)) as Vector2
 	var joy_center: Vector2 = _joy_origin if _joy_touch >= 0 else joy_rest
 	var joy_knob: Vector2 = joy_center + Vector2(_joy_value.x, -_joy_value.y) * joy_r * 0.72
-	var sprint_lit: bool = _input_hub != null and (
-		_input_hub.auto_sprinting or _input_hub.sprint_lock_active
+	var sprint_lit: bool = (
+		_input_hub != null and (_input_hub.auto_sprinting or _input_hub.sprint_lock_active)
 	)
 	draw_circle(joy_center, joy_r, Color(0.06, 0.08, 0.10, 0.34))
 	draw_arc(joy_center, joy_r, 0.0, TAU, 36, Color(0.92, 0.94, 0.90, 0.42), 2.5)

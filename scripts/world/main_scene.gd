@@ -147,21 +147,24 @@ func _ready() -> void:
 	deploy_screen = DeployMapScreen.new()
 	deploy_screen.name = "DeployMapScreen"
 	add_child(deploy_screen)
-	deploy_screen.setup(
-		config,
-		map_camera,
-		{
-			"bot_director": bot_director,
-			"battle_director": battle_director,
-			"spawn_system": spawn_system,
-			"player": player,
-		},
-		{
-			"on_deploy": deploy_player,
-			"on_resume": resume_from_deploy,
-			"on_loadout": open_loadout_screen,
-			"on_menu": return_to_menu,
-		}
+	(
+		deploy_screen
+		. setup(
+			config,
+			map_camera,
+			{
+				"bot_director": bot_director,
+				"battle_director": battle_director,
+				"spawn_system": spawn_system,
+				"player": player,
+			},
+			{
+				"on_deploy": deploy_player,
+				"on_resume": resume_from_deploy,
+				"on_loadout": open_loadout_screen,
+				"on_menu": return_to_menu,
+			}
+		)
 	)
 
 	loadout_layer = CanvasLayer.new()

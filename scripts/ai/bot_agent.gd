@@ -278,7 +278,7 @@ func apply_damage(
 		_recent_damagers[killer.get_instance_id()] = {"node": killer, "t": _life_clock}
 		last_known_target = killer.global_position
 		_suppress_memory = 2.0
-		var away: Vector3 = (global_position - killer.global_position)
+		var away: Vector3 = global_position - killer.global_position
 		away.y = 0.0
 		if away.length_squared() > 0.01:
 			var side: Vector3 = away.normalized().cross(Vector3.UP)

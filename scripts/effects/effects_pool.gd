@@ -182,19 +182,22 @@ func _spawn_smoke_sprite(
 	item.rotation.z = randf() * TAU
 	var spr: Sprite3D = item as Sprite3D
 	spr.modulate = Color(tint.r, tint.g, tint.b, 0.0)
-	_active_smoke.append(
-		{
-			"node": item,
-			"life": duration,
-			"max_life": duration,
-			"target_scale": target_scale,
-			"base_alpha": tint.a,
-			"tint": tint,
-			"rise_speed": rise_speed,
-			"grow_sec": maxf(0.15, grow_sec),
-			"fade_out_sec": maxf(0.2, fade_out_sec),
-			"rot_speed": rot_speed,
-		}
+	(
+		_active_smoke
+		. append(
+			{
+				"node": item,
+				"life": duration,
+				"max_life": duration,
+				"target_scale": target_scale,
+				"base_alpha": tint.a,
+				"tint": tint,
+				"rise_speed": rise_speed,
+				"grow_sec": maxf(0.15, grow_sec),
+				"fade_out_sec": maxf(0.2, fade_out_sec),
+				"rot_speed": rot_speed,
+			}
+		)
 	)
 
 
@@ -277,15 +280,18 @@ func _on_bullet_impact(pos: Vector3, normal: Vector3, surface: StringName) -> vo
 		burst.scale = Vector3.ONE * (0.48 if is_flesh else 0.42)
 		var life_b: float = randf_range(0.80, 1.20) if is_flesh else randf_range(1.65, 2.45)
 		var tgt_s: float = 1.65 if is_flesh else 1.85
-		_active_bursts.append(
-			{
-				"node": burst,
-				"life": life_b,
-				"max_life": life_b,
-				"color": col,
-				"target_scale": tgt_s,
-				"rise": 0.14 if is_flesh else 0.26,
-			}
+		(
+			_active_bursts
+			. append(
+				{
+					"node": burst,
+					"life": life_b,
+					"max_life": life_b,
+					"color": col,
+					"target_scale": tgt_s,
+					"rise": 0.14 if is_flesh else 0.26,
+				}
+			)
 		)
 
 	var n_sparks: int = maxi(2, int(round(5.0 * _particle_scale)))

@@ -7,7 +7,7 @@ extends Node
 ## _physics_process so touch-drag camera rotation is never dropped.
 
 const AUTO_SPRINT_THRESHOLD: float = 0.93
-const AUTO_SPRINT_CONE_RAD: float = 0.349066 # +-20 deg
+const AUTO_SPRINT_CONE_RAD: float = 0.349066  # +-20 deg
 const AUTO_SPRINT_HOLD_SEC: float = 0.15
 
 var move_vector: Vector2 = Vector2.ZERO

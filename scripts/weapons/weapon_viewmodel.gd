@@ -154,9 +154,7 @@ func update_motion(
 		hip_pos += Vector3(-0.02, 0.025, 0.02)
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, ads_factor)
 	base_pos.x += _lean_cant * lerpf(0.028, 0.008, ads_factor)
-	var base_rot: Vector3 = Vector3(
-		0.0, 0.0, -_lean_cant * deg_to_rad(12.0) - _sway_pos.x * 2.2
-	)
+	var base_rot: Vector3 = Vector3(0.0, 0.0, -_lean_cant * deg_to_rad(12.0) - _sway_pos.x * 2.2)
 	if sprinting and not _is_reloading:
 		base_pos = base_pos.lerp(SPRINT_POS, 0.90)
 		base_rot = Vector3(deg_to_rad(-19.0), deg_to_rad(34.0), deg_to_rad(-14.0))
