@@ -108,20 +108,23 @@ func _ready() -> void:
 	hud = TacticalHUD.new()
 	hud.name = "HUD"
 	add_child(hud)
-	hud.setup(
-		player,
-		weapon_system,
-		audio_director,
-		config,
-		{
-			"on_restart": restart_match,
-			"on_deploy": open_deploy_from_game,
-			"on_loadout": open_loadout_screen,
-			"on_menu": return_to_menu,
-			"on_settings": _apply_role_and_settings,
-			"scoreboard": _get_scoreboard_data,
-			"markers": _get_hud_markers_data,
-		}
+	(
+		hud
+		. setup(
+			player,
+			weapon_system,
+			audio_director,
+			config,
+			{
+				"on_restart": restart_match,
+				"on_deploy": open_deploy_from_game,
+				"on_loadout": open_loadout_screen,
+				"on_menu": return_to_menu,
+				"on_settings": _apply_role_and_settings,
+				"scoreboard": _get_scoreboard_data,
+				"markers": _get_hud_markers_data,
+			}
+		)
 	)
 	hud.set_hud_scale(config.hud_scale)
 

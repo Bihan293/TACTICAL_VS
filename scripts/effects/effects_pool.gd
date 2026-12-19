@@ -93,11 +93,7 @@ func spawn_muzzle_smoke(world_pos: Vector3, forward: Vector3) -> void:
 	if _potato_mode:
 		return
 	_spawn_smoke_sprite(
-		world_pos + forward.normalized() * 0.14,
-		0.42,
-		0.48,
-		Color(0.82, 0.82, 0.78, 0.30),
-		0.55
+		world_pos + forward.normalized() * 0.14, 0.42, 0.48, Color(0.82, 0.82, 0.78, 0.30), 0.55
 	)
 
 
@@ -546,7 +542,6 @@ func _make_decal_node() -> Node3D:
 	return mesh_inst
 
 
-
 func _make_casing_node() -> Node3D:
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
@@ -560,7 +555,6 @@ func _make_casing_node() -> Node3D:
 	mesh_inst.layers = Game.RENDER_EFFECTS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh_inst
-
 
 
 func _make_explosion_node() -> Node3D:
@@ -581,7 +575,6 @@ func _make_explosion_node() -> Node3D:
 	return mesh_inst
 
 
-
 func _make_shockwave_node() -> Node3D:
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	var torus: TorusMesh = TorusMesh.new()
@@ -598,7 +591,6 @@ func _make_shockwave_node() -> Node3D:
 	mesh_inst.layers = Game.RENDER_EFFECTS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh_inst
-
 
 
 func _make_smoke_node() -> Node3D:
@@ -624,7 +616,6 @@ func _make_spark_node() -> Node3D:
 	mesh_inst.layers = Game.RENDER_EFFECTS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh_inst
-
 
 
 func _make_scorch_node() -> Node3D:

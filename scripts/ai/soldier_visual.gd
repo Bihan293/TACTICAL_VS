@@ -130,10 +130,7 @@ func update_pose(delta: float, h_speed: float, want_crouch: bool) -> void:
 		muzzle_point.position.y = lerpf(1.32, 0.96, _crouch_blend)
 	if _spine != null:
 		_spine.rotation.x = (
-			_spine_rest_rx
-			+ lerpf(0.0, 0.14, _crouch_blend)
-			- _stagger * 0.25
-			- _recoil_kick * 0.08
+			_spine_rest_rx + lerpf(0.0, 0.14, _crouch_blend) - _stagger * 0.25 - _recoil_kick * 0.08
 		)
 
 
