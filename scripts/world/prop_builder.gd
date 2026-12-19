@@ -133,7 +133,12 @@ func add_jersey_barrier(node_name: String, pos: Vector3, length: float, rot_y_de
 	body.add_child(col)
 
 	_attach_box_mesh(
-		body, "Base", Vector3(0.0, 0.24, 0.0), Vector3(length, 0.48, 0.74), _mats.concrete_dark, true
+		body,
+		"Base",
+		Vector3(0.0, 0.24, 0.0),
+		Vector3(length, 0.48, 0.74),
+		_mats.concrete_dark,
+		true
 	)
 	_attach_box_mesh(
 		body, "Top", Vector3(0.0, 0.86, 0.0), Vector3(length, 0.76, 0.36), _mats.concrete, true
@@ -310,7 +315,12 @@ func add_apc_wreck(pos: Vector3, rot_y_deg: float) -> void:
 		body, "LowerHull", Vector3(0.0, 0.85, 0.0), Vector3(2.6, 0.9, 6.4), _mats.metal_rust, true
 	)
 	_attach_box_mesh(
-		body, "UpperHull", Vector3(0.0, 1.48, -0.1), Vector3(2.85, 0.65, 6.1), _mats.metal_rust, true
+		body,
+		"UpperHull",
+		Vector3(0.0, 1.48, -0.1),
+		Vector3(2.85, 0.65, 6.1),
+		_mats.metal_rust,
+		true
 	)
 	_attach_box_mesh(
 		body, "Nose", Vector3(0.0, 1.18, -3.2), Vector3(2.6, 0.72, 0.85), _mats.metal, false
@@ -325,7 +335,12 @@ func add_apc_wreck(pos: Vector3, rot_y_deg: float) -> void:
 		body, "Turret", Vector3(0.0, 2.12, -0.55), Vector3(1.55, 0.68, 1.75), _mats.metal, true
 	)
 	_attach_box_mesh(
-		body, "Hatch", Vector3(-0.35, 2.50, -0.45), Vector3(0.55, 0.14, 0.55), _mats.metal_rust, false
+		body,
+		"Hatch",
+		Vector3(-0.35, 2.50, -0.45),
+		Vector3(0.55, 0.14, 0.55),
+		_mats.metal_rust,
+		false
 	)
 	var barrel: MeshInstance3D = MeshInstance3D.new()
 	var cyl: CylinderMesh = CylinderMesh.new()

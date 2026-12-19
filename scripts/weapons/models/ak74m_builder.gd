@@ -50,9 +50,30 @@ static func build(parent: Node3D, mats: Dictionary) -> Dictionary:
 	mag_root.name = "MagazineRig"
 	mag_root.position = Vector3(0.0, -0.088, -0.125)
 	parent.add_child(mag_root)
-	_b(mag_root, "Mag0", Vector3(0.0, 0.040, 0.014), Vector3(0.028, 0.054, 0.056), bake, Vector3(8, 0, 0))
-	_b(mag_root, "Mag1", Vector3(0.0, 0.0, -0.004), Vector3(0.028, 0.052, 0.056), bake, Vector3(22, 0, 0))
-	_b(mag_root, "Mag2", Vector3(0.0, -0.040, -0.028), Vector3(0.028, 0.054, 0.056), bake, Vector3(36, 0, 0))
+	_b(
+		mag_root,
+		"Mag0",
+		Vector3(0.0, 0.040, 0.014),
+		Vector3(0.028, 0.054, 0.056),
+		bake,
+		Vector3(8, 0, 0)
+	)
+	_b(
+		mag_root,
+		"Mag1",
+		Vector3(0.0, 0.0, -0.004),
+		Vector3(0.028, 0.052, 0.056),
+		bake,
+		Vector3(22, 0, 0)
+	)
+	_b(
+		mag_root,
+		"Mag2",
+		Vector3(0.0, -0.040, -0.028),
+		Vector3(0.028, 0.054, 0.056),
+		bake,
+		Vector3(36, 0, 0)
+	)
 	_b(
 		mag_root,
 		"MagFloor",
