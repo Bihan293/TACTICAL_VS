@@ -1,0 +1,271 @@
+class_name PlayerController
+extends CharacterBody3D
+
+## First-person tactical soldier controller with Squad/Arma stance mechanics
+## (stand, crouch, prone), inertia, lean, tactical sprint, stamina and footsteps.
+
+enum Stance {
+	STAND,
+	CROUCH,
+	PRONE,
+}
+
+const STAND_SPEED: float = 4.6
+const SPRINT_SPEED: float = 6.9
+const CROUCH_SPEED: float = 2.9
+const PRONE_SPEED: float = 1.45
+const JUMP_VELOCITY: float = 4.6
+const GRAVITY: float = 14.5
+const ACCEL_GROUND: float = 11.0
+const DECEL_GROUND: float = 12.5
+const STAND_EYE_Y: float = 1.62
+const CROUCH_EYE_Y: float = 1.06
+const PRONE_EYE_Y: float = 0.44
+const STAND_CAPSULE_H: float = 1.82
+const CROUCH_CAPSULE_H: float = 1.24
+const PRONE_CAPSULE_H: float = 0.66
+
+var stance: Stance = Stance.STAND
+var stamina: float = 1.0
+var is_moving: bool = false
+var is_sprinting_now: bool = false
+var speed_ratio: float = 0.0
+var ads_factor: float = 0.0
+var camera_rig: PlayerCamera
+var health: PlayerHealth
+var input_hub: PlayerInput
+var weapon_system: Node3D
+var grenade_system: Node3D
+
+var _capsule: CapsuleShape3D
+var _col_shape: CollisionShape3D
+var _bob_phase: float = 0.0
+var _step_accum: float = 0.0
+var _spawn_pos: Vector3 = Vector3.ZERO
+var _sound_key: StringName = &"shot_rifle"
+
+
+func _ready() -> void:
+	add_to_group(Game.GROUP_PLAYER)
+	collision_layer = Game.LAYER_PLAYER
+	collision_mask = Game.MASK_PLAYER_BODY
+	_build_body()
+	input_hub = PlayerInput.new()
+	input_hub.name = "PlayerInput"
+	add_child(input_hub)
+	health = PlayerHealth.new()
+	health.name = "PlayerHealth"
+	add_child(health)
+	health.setup(self)
+	camera_rig = PlayerCamera.new()
+	camera_rig.name = "CameraRig"
+	camera_rig.position = Vector3(0.0, STAND_EYE_Y, 0.0)
+	add_child(camera_rig)
+
+
+func _physics_process(delta: float) -> void:
+	if health.is_dead:
+		return
+	health.tick(delta)
+	_handle_stance_input()
+	_update_capsule_and_eye(delta)
+	_apply_movement(delta)
+	camera_rig.apply_look(self, input_hub.look_delta, ads_factor)
+	_update_weapon_and_actions(delta)
+	var bob: Vector3 = _compute_head_bob(delta)
+	var target_fov: float = PlayerCamera.BASE_FOV
+	if weapon_system != null and weapon_system.has_method("get_target_fov"):
+		target_fov = float(weapon_system.call("get_target_fov"))
+	var sway_scale: float = _compute_sway_scale()
+	camera_rig.update_rig(
+		delta, target_fov, input_hub.lean_axis, bob, health.suppression, sway_scale
+	)
+	input_hub.consume_one_shots()
+
+
+func attach_systems(weapons: Node3D, grenades: Node3D) -> void:
+	weapon_system = weapons
+	grenade_system = grenades
+
+
+func set_spawn_position(pos: Vector3) -> void:
+	_spawn_pos = pos
+	global_position = pos
+	velocity = Vector3.ZERO
+
+
+func reset_player() -> void:
+	global_position = _spawn_pos
+	velocity = Vector3.ZERO
+	rotation = Vector3.ZERO
+	stance = Stance.STAND
+	stamina = 1.0
+	ads_factor = 0.0
+	health.reset_state()
+	camera_rig.reset_angles()
+	if weapon_system != null and weapon_system.has_method("reset_weapons"):
+		weapon_system.call("reset_weapons")
+	if grenade_system != null and grenade_system.has_method("reset_grenades"):
+		grenade_system.call("reset_grenades")
+
+
+func apply_bullet_damage(amount: float, origin: Vector3, killer: Node3D) -> void:
+	camera_rig.add_flinch(amount * 0.0028)
+	health.apply_damage(amount, origin, killer)
+
+
+func get_sound_key() -> StringName:
+	return _sound_key
+
+
+func set_sound_key(key: StringName) -> void:
+	_sound_key = key
+
+
+func get_eye_position() -> Vector3:
+	return camera_rig.camera.global_position
+
+
+func _build_body() -> void:
+	_capsule = CapsuleShape3D.new()
+	_capsule.radius = 0.34
+	_capsule.height = STAND_CAPSULE_H
+	_col_shape = CollisionShape3D.new()
+	_col_shape.shape = _capsule
+	_col_shape.position = Vector3(0.0, STAND_CAPSULE_H * 0.5, 0.0)
+	add_child(_col_shape)
+
+
+func _handle_stance_input() -> void:
+	if input_hub.crouch_pressed:
+		stance = Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH
+	if input_hub.prone_pressed:
+		stance = Stance.STAND if stance == Stance.PRONE else Stance.PRONE
+	if input_hub.heal_pressed:
+		health.start_heal()
+	if input_hub.sprinting and input_hub.move_vector.y > 0.2 and stance != Stance.STAND:
+		stance = Stance.STAND
+
+
+func _update_capsule_and_eye(delta: float) -> void:
+	var target_h: float = STAND_CAPSULE_H
+	var target_eye: float = STAND_EYE_Y
+	if stance == Stance.CROUCH:
+		target_h = CROUCH_CAPSULE_H
+		target_eye = CROUCH_EYE_Y
+	elif stance == Stance.PRONE:
+		target_h = PRONE_CAPSULE_H
+		target_eye = PRONE_EYE_Y
+	var k: float = clampf(delta * 10.0, 0.0, 1.0)
+	_capsule.height = lerpf(_capsule.height, target_h, k)
+	_col_shape.position.y = _capsule.height * 0.5
+	camera_rig.position.y = lerpf(camera_rig.position.y, target_eye, k)
+
+
+func _apply_movement(delta: float) -> void:
+	var input_vec: Vector2 = input_hub.move_vector
+	var forward: Vector3 = -global_transform.basis.z
+	var right: Vector3 = global_transform.basis.x
+	forward.y = 0.0
+	right.y = 0.0
+	var wish_dir: Vector3 = (forward.normalized() * input_vec.y + right.normalized() * input_vec.x)
+	if wish_dir.length_squared() > 1.0:
+		wish_dir = wish_dir.normalized()
+
+	var can_sprint: bool = (
+		input_hub.sprinting
+		and input_vec.y > 0.25
+		and not input_hub.ads_held
+		and stance == Stance.STAND
+		and stamina > 0.05
+		and not health.is_healing
+	)
+	is_sprinting_now = can_sprint
+	if is_sprinting_now:
+		stamina = maxf(0.0, stamina - delta * 0.22)
+	else:
+		stamina = minf(1.0, stamina + delta * 0.16)
+
+	var max_speed: float = _current_max_speed()
+	var target_vel: Vector3 = wish_dir * max_speed
+	var accel: float = ACCEL_GROUND if wish_dir.length_squared() > 0.01 else DECEL_GROUND
+	var k: float = clampf(accel * delta, 0.0, 1.0)
+	velocity.x = lerpf(velocity.x, target_vel.x, k)
+	velocity.z = lerpf(velocity.z, target_vel.z, k)
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	elif input_hub.jump_pressed and stance == Stance.STAND:
+		velocity.y = JUMP_VELOCITY
+
+	move_and_slide()
+	var h_speed: float = Vector2(velocity.x, velocity.z).length()
+	is_moving = h_speed > 0.45
+	speed_ratio = clampf(h_speed / SPRINT_SPEED, 0.0, 1.0)
+	_emit_footsteps(delta, h_speed)
+
+
+func _current_max_speed() -> float:
+	var speed: float = STAND_SPEED
+	if stance == Stance.CROUCH:
+		speed = CROUCH_SPEED
+	elif stance == Stance.PRONE:
+		speed = PRONE_SPEED
+	elif is_sprinting_now:
+		speed = SPRINT_SPEED
+	if input_hub.ads_held:
+		speed *= 0.62
+	if health.is_healing:
+		speed *= 0.50
+	return speed
+
+
+func _emit_footsteps(delta: float, h_speed: float) -> void:
+	if not is_on_floor() or h_speed < 0.7:
+		_step_accum = 0.0
+		return
+	var stride: float = 2.05 if is_sprinting_now else 1.55
+	_step_accum += h_speed * delta
+	if _step_accum >= stride:
+		_step_accum = 0.0
+		var intensity: float = clampf(h_speed / SPRINT_SPEED, 0.2, 1.0)
+		EventBus.footstep_emitted.emit(global_position, Game.SURFACE_ASPHALT, true, intensity)
+
+
+func _update_weapon_and_actions(delta: float) -> void:
+	var wants_ads: bool = input_hub.ads_held and not is_sprinting_now and not health.is_healing
+	ads_factor = lerpf(ads_factor, 1.0 if wants_ads else 0.0, clampf(delta * 12.0, 0.0, 1.0))
+	if weapon_system != null:
+		weapon_system.call("tick_weapon", delta, input_hub, self)
+	if grenade_system != null:
+		if input_hub.throw_frag_pressed:
+			grenade_system.call(
+				"throw_grenade", camera_rig.camera.global_position,
+				-camera_rig.camera.global_transform.basis.z, false
+			)
+		elif input_hub.throw_smoke_pressed:
+			grenade_system.call(
+				"throw_grenade", camera_rig.camera.global_position,
+				-camera_rig.camera.global_transform.basis.z, true
+			)
+	if input_hub.artillery_pressed:
+		EventBus.artillery_strike_requested.emit(WorldBuilder.ARTILLERY_TARGET, 12.0)
+
+
+func _compute_head_bob(delta: float) -> Vector3:
+	if not is_moving or not is_on_floor():
+		return Vector3.ZERO
+	_bob_phase += delta * (7.5 + speed_ratio * 6.0)
+	var amp: float = lerpf(0.032, 0.008, ads_factor) * speed_ratio
+	return Vector3(cos(_bob_phase * 0.5) * amp, sin(_bob_phase) * amp, 0.0)
+
+
+func _compute_sway_scale() -> float:
+	var scale_val: float = 1.0
+	if stance == Stance.CROUCH:
+		scale_val = 0.65
+	elif stance == Stance.PRONE:
+		scale_val = 0.35
+	if ads_factor > 0.2:
+		scale_val *= 0.45
+	return scale_val

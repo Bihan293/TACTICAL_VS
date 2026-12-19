@@ -16,3 +16,21 @@ signal camera_shake_requested(strength: float, duration: float)
 signal artillery_strike_requested(center: Vector3, radius: float)
 signal game_state_changed(previous_state: int, current_state: int)
 signal hud_message_requested(text: String, duration: float)
+signal hit_confirmed(is_kill: bool, is_headshot: bool)
+signal player_damaged_from(world_origin: Vector3, amount: float)
+signal weapon_state_changed(
+	weapon_name: String, ammo: int, reserve: int, fire_mode: String, is_reloading: bool
+)
+signal player_health_changed(
+	hp: float, max_hp: float, bandages: int, is_bleeding: bool, is_healing: bool
+)
+signal grenade_count_changed(frag_count: int, smoke_count: int)
+signal objective_updated(
+	alive_enemies: int, total_enemies: int, phase_text: String, arty_ready: bool
+)
+signal projectile_passed_near(target: Node3D, intensity: float, world_pos: Vector3)
+signal match_ended(victory: bool, kills: int, headshots: int, elapsed_sec: float)
+signal footstep_emitted(position: Vector3, surface: StringName, is_player: bool, intensity: float)
+signal explosion_occurred(position: Vector3, radius: float)
+signal reload_stage_sound(stage: StringName)
+signal dry_fire_triggered()

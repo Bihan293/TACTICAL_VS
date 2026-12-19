@@ -6,6 +6,15 @@ extends Node
 ## The bit values MUST stay in sync with Project Settings > Layer Names.
 ## Never hard-code a raw layer number in gameplay code — use these constants.
 
+# --- Match states --------------------------------------------------------
+
+enum MatchState {
+	ACTIVE,
+	VICTORY,
+	DEFEAT,
+	PAUSED,
+}
+
 # --- 3D physics layers (editor 1..10, code bit 0..9) ---------------------
 
 const LAYER_WORLD_STATIC: int = 1 << 0
@@ -45,6 +54,15 @@ const GROUP_ENEMY: StringName = &"enemy"
 const GROUP_COVER: StringName = &"cover"
 const GROUP_POOLED: StringName = &"pooled"
 
+# --- Surface names -------------------------------------------------------
+
+const SURFACE_CONCRETE: StringName = &"concrete"
+const SURFACE_ASPHALT: StringName = &"asphalt"
+const SURFACE_METAL: StringName = &"metal"
+const SURFACE_WOOD: StringName = &"wood"
+const SURFACE_SAND: StringName = &"sand"
+const SURFACE_FLESH: StringName = &"flesh"
+
 # --- Shared budgets and timing ------------------------------------------
 
 const TARGET_FPS: int = 60
@@ -52,3 +70,9 @@ const AI_TICK_HZ: float = 5.0
 const AI_TICK_INTERVAL: float = 0.2
 const WORLD_SIZE_M: float = 100.0
 const WORLD_HALF_EXTENT_M: float = 50.0
+const MAX_POOL_PROJECTILES: int = 96
+const MAX_POOL_IMPACTS: int = 48
+const MAX_POOL_DECALS: int = 64
+const MAX_POOL_CASINGS: int = 36
+const MAX_POOL_EXPLOSIONS: int = 8
+const MAX_POOL_SMOKE: int = 12
