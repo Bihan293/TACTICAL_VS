@@ -15,6 +15,8 @@ const POOL_SIZE: int = 6
 var frag_count: int = START_FRAG
 var smoke_count: int = START_SMOKE
 
+var _start_frag: int = START_FRAG
+var _start_smoke: int = START_SMOKE
 var _pool: ObjectPool
 var _active: Array[Dictionary] = []
 var _effects: EffectsPool
@@ -69,6 +71,11 @@ func _physics_process(delta: float) -> void:
 		i -= 1
 
 
+func configure_counts(frags: int, smokes: int) -> void:
+	_start_frag = maxi(0, frags)
+	_start_smoke = maxi(0, smokes)
+
+
 func setup(player: Node3D, effects: EffectsPool, targets_provider: Callable) -> void:
 	_player_ref = player
 	_effects = effects
@@ -80,8 +87,8 @@ func reset_grenades() -> void:
 	_active.clear()
 	if _pool != null:
 		_pool.release_all()
-	frag_count = START_FRAG
-	smoke_count = START_SMOKE
+	frag_count = _start_frag
+	smoke_count = _start_smoke
 	EventBus.grenade_count_changed.emit(frag_count, smoke_count)
 
 

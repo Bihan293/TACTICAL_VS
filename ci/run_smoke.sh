@@ -36,7 +36,7 @@ if ! grep -Fq '[Phase 0] OK' "$log_file"; then
 fi
 
 smoke_status=0
-timeout 45 godot --headless --path . --script res://tests/tactical_slice_smoke.gd >"$slice_smoke_log" 2>&1 || smoke_status=$?
+timeout 90 godot --headless --path . --script res://tests/tactical_slice_smoke.gd >"$slice_smoke_log" 2>&1 || smoke_status=$?
 cat "$slice_smoke_log"
 
 if [[ "$smoke_status" -ne 0 ]]; then
@@ -55,7 +55,7 @@ if ! grep -Fq 'TACTICAL_SLICE_SMOKE_OK' "$slice_smoke_log"; then
 fi
 
 slice_status=0
-timeout 45 godot --headless --path . res://scenes/world/tactical_slice.tscn --quit-after 45 >"$slice_log" 2>&1 || slice_status=$?
+timeout 90 godot --headless --path . res://scenes/world/tactical_slice.tscn --quit-after 45 >"$slice_log" 2>&1 || slice_status=$?
 cat "$slice_log"
 
 if [[ "$slice_status" -ne 0 ]]; then

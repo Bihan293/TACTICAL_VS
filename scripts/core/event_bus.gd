@@ -34,3 +34,6 @@ signal footstep_emitted(position: Vector3, surface: StringName, is_player: bool,
 signal explosion_occurred(position: Vector3, radius: float)
 signal reload_stage_sound(stage: StringName)
 signal dry_fire_triggered
+signal sector_status_updated(summary_text: String, captured: int, total: int)
+signal radio_callout_emitted(text: String)
+signal deploy_map_requested

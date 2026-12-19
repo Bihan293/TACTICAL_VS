@@ -18,8 +18,15 @@ var is_healing: bool = false
 var is_dead: bool = false
 var suppression: float = 0.0
 
+var _start_bandages: int = START_BANDAGES
+var _heal_mult: float = 1.0
 var _heal_timer: float = 0.0
 var _owner_actor: Node3D
+
+
+func configure_role(bandage_count: int, heal_speed_mult: float) -> void:
+	_start_bandages = maxi(1, bandage_count)
+	_heal_mult = maxf(0.5, heal_speed_mult)
 
 
 func setup(owner_actor: Node3D) -> void:
@@ -29,7 +36,7 @@ func setup(owner_actor: Node3D) -> void:
 
 func reset_state() -> void:
 	hp = MAX_HP
-	bandages = START_BANDAGES
+	bandages = _start_bandages
 	is_bleeding = false
 	is_healing = false
 	is_dead = false
@@ -89,9 +96,9 @@ func start_heal() -> bool:
 		return false
 	bandages -= 1
 	is_healing = true
-	_heal_timer = HEAL_DURATION_SEC
+	_heal_timer = HEAL_DURATION_SEC / _heal_mult
 	_emit_health()
-	EventBus.hud_message_requested.emit("Перевязка...", HEAL_DURATION_SEC)
+	EventBus.hud_message_requested.emit("Перевязка...", _heal_timer)
 	return true
 
 

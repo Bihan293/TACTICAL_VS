@@ -1,31 +1,26 @@
 class_name WeaponViewmodel
 extends Node3D
 
-## Hosts the active first-person weapon model (M4A1, AK-74M or M9A3) built by
-## dedicated model modules. Enforces exact zero-offset ADS optic alignment,
-## wall pullback, strafe tilt, sprint carry, bolt recoil and 3-stage reloads.
+## Hosts the active real GLB weapon model (rifle_m4, rifle_ak, pistol_9mm or
+## pistol_heavy) paired with anatomically aligned gloved arms from ArmBuilder.
+## Guarantees exact zero-offset ADS alignment on every weapon.
 
-const HIP_POS_RIFLE: Vector3 = Vector3(0.20, -0.195, -0.34)
-const HIP_POS_PISTOL: Vector3 = Vector3(0.18, -0.165, -0.33)
-const SPRINT_POS: Vector3 = Vector3(0.15, -0.255, -0.28)
+const HIP_POS_RIFLE: Vector3 = Vector3(0.20, -0.205, -0.32)
+const HIP_POS_PISTOL: Vector3 = Vector3(0.18, -0.155, -0.33)
+const SPRINT_POS: Vector3 = Vector3(0.16, -0.28, -0.26)
 
 var muzzle_point: Node3D
 var ejection_point: Node3D
-var optic_y: float = 0.088
-var ads_pos: Vector3 = Vector3(0.0, -0.088, -0.24)
+var optic_y: float = 0.156
+var ads_pos: Vector3 = Vector3(0.0, -0.156, -0.25)
 
 var _gun_root: Node3D
 var _model_root: Node3D
-var _mag_rig: Node3D
-var _bolt_node: Node3D
 var _left_arm: Node3D
 var _mats: Dictionary = {}
 var _sway_pos: Vector2 = Vector2.ZERO
 var _kick_z: float = 0.0
 var _kick_pitch: float = 0.0
-var _bolt_offset: float = 0.0
-var _bolt_base_z: float = 0.0
-var _mag_base_pos: Vector3 = Vector3.ZERO
 var _walk_time: float = 0.0
 var _reload_progress: float = 0.0
 var _is_reloading: bool = false
@@ -59,31 +54,39 @@ func rebuild_for_weapon(data: WeaponData) -> void:
 	for child in _model_root.get_children():
 		child.queue_free()
 
-	var result: Dictionary
-	match data.id:
-		&"ak74m":
-			result = AK74MBuilder.build(_model_root, _mats)
-		&"m9a3":
-			result = M9A3Builder.build(_model_root, _mats)
-		_:
-			result = M4A1Builder.build(_model_root, _mats)
+	var weapon_mesh: Node3D = AssetLibrary.instantiate_model(
+		data.glb_path, Game.RENDER_VIEWMODEL, false, 180.0
+	)
+	weapon_mesh.name = "WeaponGLB"
+	_model_root.add_child(weapon_mesh)
 
-	_mag_rig = result["mag"] as Node3D
-	_bolt_node = result["bolt"] as Node3D
-	_left_arm = result["left_arm"] as Node3D
-	muzzle_point.position = result["muzzle"] as Vector3
-	ejection_point.position = result["eject"] as Vector3
-	optic_y = float(result["optic_y"])
-	# Exact mathematical zero-offset ADS: reticle lands dead-center on Y = 0.0
+	if data.has_holo_dot:
+		var dot_mat: StandardMaterial3D = _mats["red_dot"] as StandardMaterial3D
+		ViewmodelParts.add_box(
+			_model_root,
+			"HoloReticleDot",
+			data.holo_dot_pos,
+			Vector3(0.0032, 0.0032, 0.002),
+			dot_mat
+		)
+
+	var arms: Dictionary
+	if data.is_pistol:
+		arms = ArmBuilder.build_pistol_arms(_model_root, _mats, data.right_wrist)
+	else:
+		arms = ArmBuilder.build_rifle_arms(_model_root, _mats, data.right_wrist, data.left_wrist)
+	_left_arm = arms["left_arm"] as Node3D
+
+	muzzle_point.position = data.muzzle_offset
+	ejection_point.position = data.eject_offset
+	optic_y = data.optic_height
+	# Exact mathematical zero-offset ADS: reticle/notch lands dead-center on Y = 0.0
 	ads_pos = Vector3(0.0, -optic_y, -data.ads_z)
-	_mag_base_pos = _mag_rig.position if _mag_rig != null else Vector3.ZERO
-	_bolt_base_z = _bolt_node.position.z if _bolt_node != null else 0.0
 
 
 func trigger_shot_kick() -> void:
-	_kick_z = 0.050 if not _is_pistol else 0.042
+	_kick_z = 0.052 if not _is_pistol else 0.044
 	_kick_pitch = 0.072 if not _is_pistol else 0.105
-	_bolt_offset = 0.055 if not _is_pistol else 0.042
 
 
 func set_reload_state(active: bool, progress: float) -> void:
@@ -101,16 +104,15 @@ func update_motion(
 ) -> void:
 	_kick_z = lerpf(_kick_z, 0.0, clampf(delta * 17.0, 0.0, 1.0))
 	_kick_pitch = lerpf(_kick_pitch, 0.0, clampf(delta * 14.0, 0.0, 1.0))
-	_bolt_offset = lerpf(_bolt_offset, 0.0, clampf(delta * 20.0, 0.0, 1.0))
 	_draw_timer = maxf(0.0, _draw_timer - delta)
 
 	var target_sway: Vector2 = Vector2(
-		clampf(-look_delta.x * 0.42, -0.022, 0.022), clampf(look_delta.y * 0.42, -0.022, 0.022)
+		clampf(-look_delta.x * 0.40, -0.022, 0.022), clampf(look_delta.y * 0.40, -0.022, 0.022)
 	)
 	_sway_pos = _sway_pos.lerp(target_sway, clampf(delta * 11.0, 0.0, 1.0))
 
-	_walk_time += delta * (6.8 + speed_ratio * 6.2)
-	var bob_amp: float = lerpf(0.012, 0.0018, ads_factor) * speed_ratio
+	_walk_time += delta * (6.6 + speed_ratio * 6.0)
+	var bob_amp: float = lerpf(0.011, 0.0016, ads_factor) * speed_ratio
 	var bob_x: float = cos(_walk_time * 0.5) * bob_amp
 	var bob_y: float = absf(sin(_walk_time * 0.5)) * bob_amp * 1.15
 
@@ -118,7 +120,7 @@ func update_motion(
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, ads_factor)
 	var base_rot: Vector3 = Vector3.ZERO
 	if sprinting and not _is_reloading:
-		base_pos = base_pos.lerp(SPRINT_POS, 0.85)
+		base_pos = base_pos.lerp(SPRINT_POS, 0.88)
 		base_rot = Vector3(deg_to_rad(-16.0), deg_to_rad(30.0), deg_to_rad(-10.0))
 
 	if wall_pullback > 0.02:
@@ -129,11 +131,11 @@ func update_motion(
 	var reload_roll: float = 0.0
 	if _is_reloading:
 		var arch: float = sin(_reload_progress * PI)
-		reload_dip = -0.08 * arch
-		reload_roll = deg_to_rad(24.0) * arch
-		_animate_reload_parts()
-	else:
-		_reset_reload_parts()
+		reload_dip = -0.11 * arch
+		reload_roll = deg_to_rad(26.0) * arch
+		_animate_left_arm()
+	elif _left_arm != null:
+		_left_arm.position = Vector3.ZERO
 
 	var draw_dip: float = (_draw_timer / 0.24) * -0.16
 	var target_pos: Vector3 = (
@@ -143,37 +145,15 @@ func update_motion(
 	var target_rot: Vector3 = base_rot + Vector3(_kick_pitch, 0.0, reload_roll)
 	_gun_root.position = _gun_root.position.lerp(target_pos, clampf(delta * 20.0, 0.0, 1.0))
 	_gun_root.rotation = _gun_root.rotation.lerp(target_rot, clampf(delta * 17.0, 0.0, 1.0))
-	if _bolt_node != null:
-		_bolt_node.position.z = _bolt_base_z + _bolt_offset
 
 
-func _animate_reload_parts() -> void:
+func _animate_left_arm() -> void:
+	if _left_arm == null:
+		return
 	var p: float = _reload_progress
-	if _mag_rig != null:
-		if p < 0.35:
-			var t: float = p / 0.35
-			_mag_rig.position = _mag_base_pos + Vector3(0.0, -0.22 * t, 0.0)
-			_mag_rig.rotation = Vector3(deg_to_rad(18.0 * t), 0.0, 0.0)
-		elif p < 0.65:
-			var t2: float = (p - 0.35) / 0.30
-			_mag_rig.position = _mag_base_pos + Vector3(0.0, -0.22 * (1.0 - t2), 0.0)
-			_mag_rig.rotation = Vector3(deg_to_rad(18.0 * (1.0 - t2)), 0.0, 0.0)
-		else:
-			_mag_rig.position = _mag_base_pos
-			_mag_rig.rotation = Vector3.ZERO
-
-	if _left_arm != null:
-		if p < 0.65:
-			var drop: float = sin((p / 0.65) * PI)
-			_left_arm.position = Vector3(-0.02 * drop, -0.14 * drop, 0.14 * drop)
-		else:
-			var rack: float = sin(((p - 0.65) / 0.35) * PI)
-			_left_arm.position = Vector3(0.04 * rack, 0.05 * rack, 0.19 * rack)
-
-
-func _reset_reload_parts() -> void:
-	if _mag_rig != null:
-		_mag_rig.position = _mag_base_pos
-		_mag_rig.rotation = Vector3.ZERO
-	if _left_arm != null:
-		_left_arm.position = Vector3.ZERO
+	if p < 0.65:
+		var drop: float = sin((p / 0.65) * PI)
+		_left_arm.position = Vector3(-0.02 * drop, -0.14 * drop, 0.14 * drop)
+	else:
+		var rack: float = sin(((p - 0.65) / 0.35) * PI)
+		_left_arm.position = Vector3(0.04 * rack, 0.05 * rack, 0.19 * rack)

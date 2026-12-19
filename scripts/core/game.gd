@@ -15,6 +15,15 @@ enum MatchState {
 	PAUSED,
 }
 
+enum AppFlow {
+	MENU,
+	SETUP,
+	LOADING,
+	DEPLOY,
+	PLAYING,
+	ENDED,
+}
+
 # --- 3D physics layers (editor 1..10, code bit 0..9) ---------------------
 
 const LAYER_WORLD_STATIC: int = 1 << 0

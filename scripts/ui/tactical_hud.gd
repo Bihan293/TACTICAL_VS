@@ -12,12 +12,16 @@ var _player: PlayerController
 var _weapons: WeaponSystem
 var _audio: AudioDirector
 var _on_restart: Callable
+var _on_open_deploy: Callable
+var _on_open_menu: Callable
 var _root: Control
 var _crosshair: Control
 var _compass: Control
 var _vignette: ColorRect
 var _damage_flash: ColorRect
 var _obj_label: Label
+var _sector_label: Label
+var _radio_label: Label
 var _msg_label: Label
 var _ammo_label: Label
 var _hp_label: Label
@@ -36,6 +40,7 @@ var _damage_angle: float = 0.0
 var _hitmarker_timer: float = 0.0
 var _hitmarker_kill: bool = false
 var _msg_timer: float = 0.0
+var _radio_timer: float = 0.0
 var _spread_px: float = 12.0
 var _last_stance: int = -1
 var _font: Font
@@ -64,6 +69,10 @@ func _process(delta: float) -> void:
 		_msg_timer -= delta
 		if _msg_timer <= 0.0:
 			_msg_label.text = ""
+	if _radio_timer > 0.0:
+		_radio_timer -= delta
+		if _radio_timer <= 0.0:
+			_radio_label.text = ""
 	if _weapons != null and _player != null:
 		var ads_fade: float = clampf(1.0 - _player.ads_factor * 1.25, 0.0, 1.0)
 		_crosshair.modulate.a = ads_fade
@@ -79,16 +88,28 @@ func _process(delta: float) -> void:
 
 
 func setup(
-	player: PlayerController, weapons: WeaponSystem, audio: AudioDirector, on_restart: Callable
+	player: PlayerController,
+	weapons: WeaponSystem,
+	audio: AudioDirector,
+	on_restart: Callable,
+	on_open_deploy: Callable,
+	on_open_menu: Callable
 ) -> void:
 	_player = player
 	_weapons = weapons
 	_audio = audio
 	_on_restart = on_restart
+	_on_open_deploy = on_open_deploy
+	_on_open_menu = on_open_menu
 	touch_controls = TouchControls.new()
 	_root.add_child(touch_controls)
 	touch_controls.setup(player.input_hub)
 	_root.move_child(_end_panel, _root.get_child_count() - 1)
+
+
+func set_hud_scale(scale_val: float) -> void:
+	if touch_controls != null:
+		touch_controls.set_hud_scale(scale_val)
 
 
 func hide_end_panel() -> void:
@@ -108,6 +129,8 @@ func _connect_events() -> void:
 	EventBus.player_damaged_from.connect(_on_player_damaged)
 	EventBus.hud_message_requested.connect(_on_hud_message)
 	EventBus.match_ended.connect(_on_match_ended)
+	EventBus.sector_status_updated.connect(_on_sector_status)
+	EventBus.radio_callout_emitted.connect(_on_radio_callout)
 
 
 func _build_overlays() -> void:
@@ -194,8 +217,15 @@ func _draw_compass() -> void:
 
 
 func _build_hud_cards() -> void:
-	_obj_label = _make_label(Vector2(0.5, 0.0), Vector2(-190, 40), Vector2(380, 24), 14)
+	_obj_label = _make_label(Vector2(0.5, 0.0), Vector2(-190, 40), Vector2(380, 22), 14)
 	_obj_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	_sector_label = _make_label(Vector2(0.5, 0.0), Vector2(-190, 62), Vector2(380, 20), 13)
+	_sector_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sector_label.modulate = Color(0.95, 0.80, 0.34)
+
+	_radio_label = _make_label(Vector2(0.0, 0.0), Vector2(18, 94), Vector2(340, 24), 12)
+	_radio_label.modulate = Color(0.62, 0.90, 0.68, 0.92)
 
 	_msg_label = _make_label(Vector2(0.5, 0.14), Vector2(-220, 0), Vector2(440, 32), 20)
 	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -288,10 +318,22 @@ func _build_end_panel() -> void:
 	vbox.add_child(_end_stats)
 
 	var retry: Button = Button.new()
-	retry.text = "PLAY AGAIN"
-	retry.custom_minimum_size = Vector2(180, 48)
-	retry.pressed.connect(func() -> void: _restart_clicked())
+	retry.text = "REDEPLOY MAP"
+	retry.custom_minimum_size = Vector2(200, 46)
+	retry.pressed.connect(func() -> void: _deploy_clicked())
 	vbox.add_child(retry)
+
+	var rst_all: Button = Button.new()
+	rst_all.text = "RESTART MATCH"
+	rst_all.custom_minimum_size = Vector2(200, 42)
+	rst_all.pressed.connect(func() -> void: _restart_clicked())
+	vbox.add_child(rst_all)
+
+	var menu_btn: Button = Button.new()
+	menu_btn.text = "MAIN MENU"
+	menu_btn.custom_minimum_size = Vector2(200, 42)
+	menu_btn.pressed.connect(func() -> void: _menu_clicked())
+	vbox.add_child(menu_btn)
 
 
 func _make_label(anchor: Vector2, offset: Vector2, sz: Vector2, font_size: int) -> Label:
@@ -376,9 +418,28 @@ func _on_match_ended(victory: bool, kills: int, headshots: int, elapsed_sec: flo
 	_end_panel.visible = true
 
 
+func _on_sector_status(summary_text: String, _captured: int, _total: int) -> void:
+	_sector_label.text = summary_text
+
+
+func _on_radio_callout(text: String) -> void:
+	_radio_label.text = text
+	_radio_timer = 4.5
+
+
 func _restart_clicked() -> void:
 	if _on_restart.is_valid():
 		_on_restart.call()
+
+
+func _deploy_clicked() -> void:
+	if _on_open_deploy.is_valid():
+		_on_open_deploy.call()
+
+
+func _menu_clicked() -> void:
+	if _on_open_menu.is_valid():
+		_on_open_menu.call()
 
 
 func _toggle_mute() -> void:

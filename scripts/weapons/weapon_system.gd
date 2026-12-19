@@ -18,6 +18,8 @@ var _is_reloading: bool = false
 var _shot_counter: int = 0
 var _bloom: float = 0.0
 var _trigger_was_held: bool = false
+var _is_recon: bool = false
+var _base_fov: float = 74.0
 var _projectile_pool: ObjectPool = null
 var _effects: EffectsPool = null
 var _targets_provider: Callable
@@ -101,11 +103,21 @@ func tick_weapon(delta: float, input: PlayerInput, player: PlayerController) -> 
 	)
 
 
+func configure_loadout(
+	primary_id: StringName, sidearm_id: StringName, is_recon: bool, base_fov: float
+) -> void:
+	_is_recon = is_recon
+	_base_fov = base_fov
+	_weapons = [WeaponCatalog.get_by_id(primary_id), WeaponCatalog.get_by_id(sidearm_id)]
+	reset_weapons()
+
+
 func get_target_fov() -> float:
 	if _weapons.is_empty():
-		return PlayerCamera.BASE_FOV
+		return _base_fov
 	var w: WeaponData = _weapons[_current_index]
-	return lerpf(PlayerCamera.BASE_FOV, w.ads_fov, _current_ads_hint())
+	var ads_fov: float = w.ads_fov - (8.0 if _is_recon and not w.is_pistol else 0.0)
+	return lerpf(_base_fov, maxf(32.0, ads_fov), _current_ads_hint())
 
 
 func get_crosshair_spread() -> float:
@@ -113,6 +125,11 @@ func get_crosshair_spread() -> float:
 		return 0.02
 	var w: WeaponData = _weapons[_current_index]
 	return lerpf(w.hip_spread, w.ads_spread, _current_ads_hint()) + _bloom
+
+
+func equip_weapon_by_id(weapon_id: StringName) -> void:
+	var data: WeaponData = WeaponCatalog.get_by_id(weapon_id)
+	viewmodel.rebuild_for_weapon(data)
 
 
 func get_current_weapon() -> WeaponData:

@@ -14,6 +14,7 @@ const STRAFE_ROLL_RAD: float = 0.022
 
 var camera: Camera3D
 
+var base_fov: float = 74.0
 var _pivot: Node3D
 var _pitch: float = 0.0
 var _recoil_pitch: float = 0.0
@@ -51,6 +52,10 @@ func _ready() -> void:
 	)
 	_pivot.add_child(camera)
 	EventBus.camera_shake_requested.connect(add_shake)
+
+
+func set_base_fov(fov: float) -> void:
+	base_fov = clampf(fov, 64.0, 90.0)
 
 
 func apply_look(yaw_body: Node3D, look_delta: Vector2, ads_factor: float) -> void:

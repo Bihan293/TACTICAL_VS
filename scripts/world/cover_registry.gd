@@ -98,3 +98,9 @@ func point_is_low(cover_id: int) -> bool:
 
 func count() -> int:
 	return _points.size()
+
+
+func clear_all() -> void:
+	for child in get_children():
+		child.queue_free()
+	_points.clear()

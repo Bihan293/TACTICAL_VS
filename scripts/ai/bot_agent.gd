@@ -50,6 +50,9 @@ var _cover_registry: CoverRegistry
 var _target_node: Node3D
 var _target_provider: Callable
 var _projectile_pool: ObjectPool
+var _damage_scale: float = 1.0
+var _spread_scale: float = 1.0
+var _cast_shadow: bool = true
 var _bot_weapon_data: WeaponData
 var _ammo: int = MAG_SIZE
 var _reload_timer: float = 0.0
@@ -95,6 +98,12 @@ func _physics_process(delta: float) -> void:
 	_visual.update_pose(delta, h_speed, want_crouch)
 
 
+func configure_difficulty(dmg_scale: float, spread_scale: float, cast_shadow: bool) -> void:
+	_damage_scale = dmg_scale
+	_spread_scale = spread_scale
+	_cast_shadow = cast_shadow
+
+
 func setup(
 	spawn_pos: Vector3,
 	bot_role: Role,
@@ -114,7 +123,7 @@ func setup(
 	collision_layer = Game.LAYER_ENEMY if team == Team.ENEMY else Game.LAYER_PLAYER
 	collision_mask = Game.MASK_ENEMY_BODY
 	_bot_weapon_data = _make_bot_weapon()
-	_visual.build(team == Team.ENEMY)
+	_visual.build(team == Team.ENEMY, role == Role.AUTORIFLE, _cast_shadow)
 	global_position = spawn_pos
 	reset_bot()
 
@@ -341,7 +350,7 @@ func _fire_at_target() -> void:
 	var muzzle: Vector3 = _visual.muzzle_point.global_position
 	var target_pt: Vector3 = _target_node.global_position + Vector3(0.0, 1.15, 0.0)
 	var base_dir: Vector3 = (target_pt - muzzle).normalized()
-	var spread: float = 0.060 + suppression * 0.075
+	var spread: float = (0.062 + suppression * 0.080) * _spread_scale
 	if _target_node is PlayerController and (_target_node as PlayerController).stance == 2:
 		spread += 0.025
 	var dir: Vector3 = (
@@ -428,7 +437,7 @@ func _make_bot_weapon() -> WeaponData:
 	if team == Team.ALLY:
 		w.damage = 16.0
 	else:
-		w.damage = 12.0 if role == Role.AUTORIFLE else 10.0
+		w.damage = (12.0 if role == Role.AUTORIFLE else 10.0) * _damage_scale
 	w.muzzle_velocity = 145.0
 	w.gravity_scale = 0.45
 	w.penetration = 0.65

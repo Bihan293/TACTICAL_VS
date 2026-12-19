@@ -37,6 +37,8 @@ var wall_pullback: float = 0.0
 var camera_rig: PlayerCamera
 var health: PlayerHealth
 var input_hub: PlayerInput
+var artillery_target: Vector3 = Vector3(0.0, 0.0, -30.0)
+var active_control: bool = true
 var weapon_system: Node3D
 var grenade_system: Node3D
 
@@ -69,17 +71,18 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if health.is_dead:
+	if not active_control or health.is_dead:
 		return
 	health.tick(delta)
+	var look_delta: Vector2 = input_hub.poll_frame_state()
 	_handle_stance_input()
 	_update_capsule_and_eye(delta)
 	_apply_movement(delta)
-	camera_rig.apply_look(self, input_hub.look_delta, ads_factor)
+	camera_rig.apply_look(self, look_delta, ads_factor)
 	wall_pullback = _probe_wall_pullback(delta)
 	_update_weapon_and_actions(delta)
 	var bob: Vector3 = _compute_head_bob(delta)
-	var target_fov: float = PlayerCamera.BASE_FOV
+	var target_fov: float = camera_rig.base_fov
 	if weapon_system != null and weapon_system.has_method("get_target_fov"):
 		target_fov = float(weapon_system.call("get_target_fov"))
 	var sway_scale: float = _compute_sway_scale()
@@ -87,7 +90,21 @@ func _physics_process(delta: float) -> void:
 	camera_rig.update_rig(
 		delta, target_fov, input_hub.lean_axis, strafe_ratio, bob, health.suppression, sway_scale
 	)
+	if input_hub.map_pressed:
+		EventBus.deploy_map_requested.emit()
 	input_hub.consume_one_shots()
+
+
+func apply_settings(config: MatchConfig) -> void:
+	input_hub.sensitivity = config.sensitivity
+	input_hub.invert_y = config.invert_y
+	camera_rig.set_base_fov(config.base_fov)
+
+
+func set_active_control(enabled: bool) -> void:
+	active_control = enabled
+	if not enabled and input_hub != null:
+		input_hub.clear_held()
 
 
 func attach_systems(weapons: Node3D, grenades: Node3D) -> void:
@@ -298,7 +315,7 @@ func _update_weapon_and_actions(delta: float) -> void:
 				true
 			)
 	if input_hub.artillery_pressed:
-		EventBus.artillery_strike_requested.emit(WorldBuilder.ARTILLERY_TARGET, 12.0)
+		EventBus.artillery_strike_requested.emit(artillery_target, 12.0)
 
 
 func _compute_head_bob(delta: float) -> Vector3:
