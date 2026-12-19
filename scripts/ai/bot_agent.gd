@@ -849,21 +849,20 @@ func _fire_at_target() -> void:
 
 
 func _compute_target_speed() -> float:
-	if state == State.RELOAD:
-		return 0.0
-	if is_prone_now:
-		return 0.40 if _unstuck_timer > 0.0 else 0.0
+	var spd: float = WALK_SPEED
 	var shooting_now: bool = has_target_sight and _burst_left > 0 and _burst_pause_timer <= 0.0
-	if is_crouching_now:
-		return 0.0 if shooting_now else CROUCH_SPEED
-	if shooting_now:
-		var close: bool = not _target_far(28.0)
-		return AIM_STRAFE_SPEED if close else 0.0
-	if _unstuck_timer > 0.0:
-		return WALK_SPEED
-	if (state == State.SEEK_COVER or state == State.FLANK) and not has_target_sight:
-		return SPRINT_SPEED
-	return WALK_SPEED
+	if state == State.RELOAD:
+		spd = 0.0
+	elif is_prone_now:
+		spd = 0.40 if _unstuck_timer > 0.0 else 0.0
+	elif is_crouching_now:
+		spd = 0.0 if shooting_now else CROUCH_SPEED
+	elif shooting_now:
+		spd = AIM_STRAFE_SPEED if not _target_far(28.0) else 0.0
+	elif _unstuck_timer <= 0.0 and (state == State.SEEK_COVER or state == State.FLANK):
+		if not has_target_sight:
+			spd = SPRINT_SPEED
+	return spd
 
 
 func _move_toward_goal(delta: float) -> void:
