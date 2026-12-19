@@ -711,11 +711,7 @@ func _add_pitched_roof(
 
 
 func _solid_seg(
-	parent: Node3D,
-	pos: Vector3,
-	size: Vector3,
-	mat: StandardMaterial3D,
-	surface: StringName
+	parent: Node3D, pos: Vector3, size: Vector3, mat: StandardMaterial3D, surface: StringName
 ) -> void:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.position = pos
@@ -745,11 +741,7 @@ func _solid_seg(
 
 
 func _solid_seg_rot(
-	parent: Node3D,
-	pos: Vector3,
-	size: Vector3,
-	rot_rad: Vector3,
-	mat: StandardMaterial3D
+	parent: Node3D, pos: Vector3, size: Vector3, rot_rad: Vector3, mat: StandardMaterial3D
 ) -> void:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.position = pos
@@ -779,11 +771,7 @@ func _solid_seg_rot(
 
 
 func _box(
-	parent: Node3D,
-	pos: Vector3,
-	size: Vector3,
-	mat: StandardMaterial3D,
-	cast_shadow: bool
+	parent: Node3D, pos: Vector3, size: Vector3, mat: StandardMaterial3D, cast_shadow: bool
 ) -> void:
 	_solid_seg_rot(parent, pos, size, Vector3.ZERO, mat)
 	if not cast_shadow:

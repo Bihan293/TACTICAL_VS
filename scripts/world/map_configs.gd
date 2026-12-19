@@ -87,7 +87,8 @@ const ROADS: Array[Dictionary] = [
 		"name": "HighwayNS",
 		"asphalt": true,
 		"width": 11.0,
-		"pts": [
+		"pts":
+		[
 			Vector2(0.0, 206.0),
 			Vector2(0.0, 128.0),
 			Vector2(0.0, 0.0),
@@ -99,7 +100,8 @@ const ROADS: Array[Dictionary] = [
 		"name": "WestLoop",
 		"asphalt": true,
 		"width": 9.0,
-		"pts": [
+		"pts":
+		[
 			Vector2(-12.0, 190.0),
 			Vector2(-108.0, 146.0),
 			Vector2(-116.0, 46.0),
@@ -112,7 +114,8 @@ const ROADS: Array[Dictionary] = [
 		"name": "EastLoop",
 		"asphalt": true,
 		"width": 9.0,
-		"pts": [
+		"pts":
+		[
 			Vector2(12.0, 190.0),
 			Vector2(86.0, 100.0),
 			Vector2(120.0, -34.0),
@@ -124,7 +127,8 @@ const ROADS: Array[Dictionary] = [
 		"name": "CentralEW",
 		"asphalt": false,
 		"width": 8.0,
-		"pts": [
+		"pts":
+		[
 			Vector2(-116.0, 46.0),
 			Vector2(-56.0, 26.0),
 			Vector2(0.0, 0.0),
@@ -136,7 +140,8 @@ const ROADS: Array[Dictionary] = [
 		"name": "NorthFlank",
 		"asphalt": false,
 		"width": 7.0,
-		"pts": [
+		"pts":
+		[
 			Vector2(-68.0, -98.0),
 			Vector2(0.0, -92.0),
 			Vector2(64.0, -76.0),
@@ -147,7 +152,8 @@ const ROADS: Array[Dictionary] = [
 		"name": "SouthFlank",
 		"asphalt": false,
 		"width": 7.0,
-		"pts": [
+		"pts":
+		[
 			Vector2(-116.0, 46.0),
 			Vector2(-58.0, 104.0),
 			Vector2(0.0, 114.0),

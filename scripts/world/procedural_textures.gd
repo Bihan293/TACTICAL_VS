@@ -108,12 +108,7 @@ static func get_grass_tuft() -> ImageTexture:
 			var cx: float = x0 + lean * t * t
 			var half_w: float = maxf(0.5, bw * (1.0 - t * 0.92))
 			var shade: float = lerpf(0.52, 1.0, t)
-			var col: Color = Color(
-				0.34 * shade,
-				0.42 * shade + t * 0.04,
-				0.19 * shade,
-				1.0
-			)
+			var col: Color = Color(0.34 * shade, 0.42 * shade + t * 0.04, 0.19 * shade, 1.0)
 			for x in range(maxi(0, int(floor(cx - half_w))), mini(64, int(ceil(cx + half_w)))):
 				img.set_pixel(x, y, col)
 	img.generate_mipmaps()

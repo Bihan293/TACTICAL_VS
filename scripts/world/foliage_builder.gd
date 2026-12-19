@@ -13,9 +13,7 @@ var _shadows_on: bool = true
 var _dist_scale: float = 1.0
 
 
-func setup(
-	parent: Node3D, mats: SurfaceMaterials, shadows_on: bool, dist_scale: float
-) -> void:
+func setup(parent: Node3D, mats: SurfaceMaterials, shadows_on: bool, dist_scale: float) -> void:
 	_parent = parent
 	_mats = mats
 	_shadows_on = shadows_on
@@ -267,13 +265,7 @@ func _build_rock_mesh() -> BoxMesh:
 
 
 func _add_taper_tube(
-	st: SurfaceTool,
-	base: Vector3,
-	r_bot: float,
-	r_top: float,
-	height: float,
-	segs: int,
-	col: Color
+	st: SurfaceTool, base: Vector3, r_bot: float, r_top: float, height: float, segs: int, col: Color
 ) -> void:
 	for i in range(segs):
 		var a0: float = float(i) * TAU / float(segs)
@@ -333,9 +325,7 @@ func _add_cone(
 		st.add_vertex(tip)
 
 
-func _add_octa_lobe(
-	st: SurfaceTool, center: Vector3, radii: Vector3, col: Color
-) -> void:
+func _add_octa_lobe(st: SurfaceTool, center: Vector3, radii: Vector3, col: Color) -> void:
 	var top: Vector3 = center + Vector3(0.0, radii.y, 0.0)
 	var bot: Vector3 = center + Vector3(0.0, -radii.y * 0.72, 0.0)
 	var ring: Array[Vector3] = []
