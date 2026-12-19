@@ -50,6 +50,7 @@ const MASK_PICKUP: int = LAYER_PLAYER
 # --- Scene groups --------------------------------------------------------
 
 const GROUP_PLAYER: StringName = &"player"
+const GROUP_ALLY: StringName = &"ally"
 const GROUP_ENEMY: StringName = &"enemy"
 const GROUP_COVER: StringName = &"cover"
 const GROUP_POOLED: StringName = &"pooled"

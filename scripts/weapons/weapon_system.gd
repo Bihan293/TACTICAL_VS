@@ -92,7 +92,12 @@ func tick_weapon(delta: float, input: PlayerInput, player: PlayerController) -> 
 		prog = clampf(1.0 - _reload_timer / maxf(dur, 0.1), 0.0, 1.0)
 	viewmodel.set_reload_state(_is_reloading, prog)
 	viewmodel.update_motion(
-		delta, player.ads_factor, player.is_sprinting_now, player.speed_ratio, input.look_delta
+		delta,
+		player.ads_factor,
+		player.is_sprinting_now,
+		player.speed_ratio,
+		input.look_delta,
+		player.wall_pullback
 	)
 
 
@@ -112,6 +117,11 @@ func get_crosshair_spread() -> float:
 
 func get_current_weapon() -> WeaponData:
 	return _weapons[_current_index]
+
+
+func equip_weapon(index: int) -> void:
+	_is_reloading = false
+	_equip(index)
 
 
 func _current_ads_hint() -> float:
@@ -186,7 +196,7 @@ func _try_fire(player: PlayerController) -> void:
 		proj.launch(shot_origin, dir, data, show_tracer, player, targets)
 
 	if _effects != null:
-		_effects.spawn_muzzle_flash(muzzle_pos, 0.9 if data.is_pistol else 1.2)
+		_effects.spawn_muzzle_flash(muzzle_pos, 0.85 if data.is_pistol else 1.25)
 		_effects.spawn_casing(
 			viewmodel.ejection_point.global_position,
 			cam.global_transform.basis.x,

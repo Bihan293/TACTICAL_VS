@@ -1,9 +1,9 @@
 class_name WorldLighting
 extends Node3D
 
-## Overcast late-afternoon tactical atmosphere within the mobile budget:
-## one 2048px shadowed DirectionalLight3D, procedural sky, atmospheric haze,
-## ACES filmic tone mapping. Zero SDFGI/SSR/SSAO.
+## Dramatic late-afternoon tactical atmosphere matching Squad/Arma mood:
+## warm directional sun with 2048px shadows, cool overcast sky fill, crisp ACES
+## filmic tonemapping and aerial perspective haze. Zero SDFGI/SSR/SSAO.
 
 
 func _ready() -> void:
@@ -14,25 +14,25 @@ func _ready() -> void:
 func _build_sun() -> void:
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.name = "SunLight"
-	sun.rotation_degrees = Vector3(-34.0, -38.0, 0.0)
-	sun.light_color = Color(1.0, 0.90, 0.76)
-	sun.light_energy = 1.65
+	sun.rotation_degrees = Vector3(-30.0, -44.0, 0.0)
+	sun.light_color = Color(1.0, 0.89, 0.72)
+	sun.light_energy = 1.95
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 110.0
-	sun.shadow_bias = 0.035
-	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_max_distance = 120.0
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.15
 	add_child(sun)
 
 
 func _build_environment() -> void:
 	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.26, 0.34, 0.44)
-	sky_mat.sky_horizon_color = Color(0.68, 0.65, 0.58)
-	sky_mat.ground_bottom_color = Color(0.18, 0.16, 0.14)
-	sky_mat.ground_horizon_color = Color(0.45, 0.42, 0.37)
-	sky_mat.sun_angle_max = 18.0
-	sky_mat.sky_energy_multiplier = 1.05
+	sky_mat.sky_top_color = Color(0.22, 0.33, 0.48)
+	sky_mat.sky_horizon_color = Color(0.76, 0.70, 0.60)
+	sky_mat.ground_bottom_color = Color(0.20, 0.17, 0.14)
+	sky_mat.ground_horizon_color = Color(0.52, 0.47, 0.40)
+	sky_mat.sun_angle_max = 14.0
+	sky_mat.sky_energy_multiplier = 1.12
 
 	var sky: Sky = Sky.new()
 	sky.sky_material = sky_mat
@@ -41,13 +41,16 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.62
+	env.ambient_light_energy = 0.68
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.02
+	env.tonemap_exposure = 1.05
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.56, 0.50)
-	env.fog_density = 0.0085
-	env.fog_sky_affect = 0.35
+	env.fog_light_color = Color(0.66, 0.62, 0.54)
+	env.fog_density = 0.0072
+	env.fog_sky_affect = 0.38
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.06
 
 	var world_env: WorldEnvironment = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"

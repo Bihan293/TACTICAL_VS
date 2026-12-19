@@ -2,7 +2,8 @@ class_name PlayerController
 extends CharacterBody3D
 
 ## First-person tactical soldier controller with Squad/Arma stance mechanics
-## (stand, crouch, prone), inertia, lean, tactical sprint, stamina and footsteps.
+## (stand, crouch, prone), inertia, lean, tactical sprint, stamina, landing
+## impact, wall pullback probing and footsteps.
 
 enum Stance {
 	STAND,
@@ -11,19 +12,20 @@ enum Stance {
 }
 
 const STAND_SPEED: float = 4.6
-const SPRINT_SPEED: float = 6.9
-const CROUCH_SPEED: float = 2.9
+const SPRINT_SPEED: float = 7.0
+const CROUCH_SPEED: float = 2.95
 const PRONE_SPEED: float = 1.45
-const JUMP_VELOCITY: float = 4.6
+const JUMP_VELOCITY: float = 4.7
 const GRAVITY: float = 14.5
 const ACCEL_GROUND: float = 11.0
 const DECEL_GROUND: float = 12.5
 const STAND_EYE_Y: float = 1.62
-const CROUCH_EYE_Y: float = 1.06
+const CROUCH_EYE_Y: float = 1.04
 const PRONE_EYE_Y: float = 0.44
 const STAND_CAPSULE_H: float = 1.82
 const CROUCH_CAPSULE_H: float = 1.24
 const PRONE_CAPSULE_H: float = 0.66
+const WALL_PROBE_DIST: float = 0.85
 
 var stance: Stance = Stance.STAND
 var stamina: float = 1.0
@@ -31,6 +33,7 @@ var is_moving: bool = false
 var is_sprinting_now: bool = false
 var speed_ratio: float = 0.0
 var ads_factor: float = 0.0
+var wall_pullback: float = 0.0
 var camera_rig: PlayerCamera
 var health: PlayerHealth
 var input_hub: PlayerInput
@@ -43,6 +46,8 @@ var _bob_phase: float = 0.0
 var _step_accum: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
 var _sound_key: StringName = &"shot_rifle"
+var _was_on_floor: bool = true
+var _last_air_vy: float = 0.0
 
 
 func _ready() -> void:
@@ -71,14 +76,16 @@ func _physics_process(delta: float) -> void:
 	_update_capsule_and_eye(delta)
 	_apply_movement(delta)
 	camera_rig.apply_look(self, input_hub.look_delta, ads_factor)
+	wall_pullback = _probe_wall_pullback(delta)
 	_update_weapon_and_actions(delta)
 	var bob: Vector3 = _compute_head_bob(delta)
 	var target_fov: float = PlayerCamera.BASE_FOV
 	if weapon_system != null and weapon_system.has_method("get_target_fov"):
 		target_fov = float(weapon_system.call("get_target_fov"))
 	var sway_scale: float = _compute_sway_scale()
+	var strafe_ratio: float = clampf(input_hub.move_vector.x, -1.0, 1.0)
 	camera_rig.update_rig(
-		delta, target_fov, input_hub.lean_axis, bob, health.suppression, sway_scale
+		delta, target_fov, input_hub.lean_axis, strafe_ratio, bob, health.suppression, sway_scale
 	)
 	input_hub.consume_one_shots()
 
@@ -92,6 +99,8 @@ func set_spawn_position(pos: Vector3) -> void:
 	_spawn_pos = pos
 	global_position = pos
 	velocity = Vector3.ZERO
+	if camera_rig != null:
+		camera_rig.position.y = STAND_EYE_Y
 
 
 func reset_player() -> void:
@@ -101,8 +110,13 @@ func reset_player() -> void:
 	stance = Stance.STAND
 	stamina = 1.0
 	ads_factor = 0.0
+	wall_pullback = 0.0
+	_was_on_floor = true
+	_last_air_vy = 0.0
+	if camera_rig != null:
+		camera_rig.position.y = STAND_EYE_Y
+		camera_rig.reset_angles()
 	health.reset_state()
-	camera_rig.reset_angles()
 	if weapon_system != null and weapon_system.has_method("reset_weapons"):
 		weapon_system.call("reset_weapons")
 	if grenade_system != null and grenade_system.has_method("reset_grenades"):
@@ -156,7 +170,7 @@ func _update_capsule_and_eye(delta: float) -> void:
 	elif stance == Stance.PRONE:
 		target_h = PRONE_CAPSULE_H
 		target_eye = PRONE_EYE_Y
-	var k: float = clampf(delta * 10.0, 0.0, 1.0)
+	var k: float = clampf(delta * 10.5, 0.0, 1.0)
 	_capsule.height = lerpf(_capsule.height, target_h, k)
 	_col_shape.position.y = _capsule.height * 0.5
 	camera_rig.position.y = lerpf(camera_rig.position.y, target_eye, k)
@@ -182,7 +196,7 @@ func _apply_movement(delta: float) -> void:
 	)
 	is_sprinting_now = can_sprint
 	if is_sprinting_now:
-		stamina = maxf(0.0, stamina - delta * 0.22)
+		stamina = maxf(0.0, stamina - delta * 0.20)
 	else:
 		stamina = minf(1.0, stamina + delta * 0.16)
 
@@ -195,14 +209,40 @@ func _apply_movement(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
+		_last_air_vy = velocity.y
 	elif input_hub.jump_pressed and stance == Stance.STAND:
 		velocity.y = JUMP_VELOCITY
 
 	move_and_slide()
+	var grounded: bool = is_on_floor()
+	if grounded and not _was_on_floor and _last_air_vy < -3.0:
+		camera_rig.add_landing_impulse(-_last_air_vy)
+		EventBus.footstep_emitted.emit(global_position, Game.SURFACE_ASPHALT, true, 0.95)
+	_was_on_floor = grounded
+	if grounded:
+		_last_air_vy = 0.0
+
 	var h_speed: float = Vector2(velocity.x, velocity.z).length()
 	is_moving = h_speed > 0.45
 	speed_ratio = clampf(h_speed / SPRINT_SPEED, 0.0, 1.0)
 	_emit_footsteps(delta, h_speed)
+
+
+func _probe_wall_pullback(delta: float) -> float:
+	var cam: Camera3D = camera_rig.camera
+	var from_pos: Vector3 = cam.global_position
+	var fwd: Vector3 = -cam.global_transform.basis.z
+	var world: World3D = get_world_3d()
+	var target: float = 0.0
+	if world != null:
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			from_pos, from_pos + fwd * WALL_PROBE_DIST, Game.MASK_WORLD_BLOCKERS
+		)
+		var hit: Dictionary = world.direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var d: float = from_pos.distance_to(hit["position"] as Vector3)
+			target = clampf(1.0 - d / WALL_PROBE_DIST, 0.0, 1.0)
+	return lerpf(wall_pullback, target, clampf(delta * 14.0, 0.0, 1.0))
 
 
 func _current_max_speed() -> float:
@@ -233,8 +273,13 @@ func _emit_footsteps(delta: float, h_speed: float) -> void:
 
 
 func _update_weapon_and_actions(delta: float) -> void:
-	var wants_ads: bool = input_hub.ads_held and not is_sprinting_now and not health.is_healing
-	ads_factor = lerpf(ads_factor, 1.0 if wants_ads else 0.0, clampf(delta * 12.0, 0.0, 1.0))
+	var wants_ads: bool = (
+		input_hub.ads_held
+		and not is_sprinting_now
+		and not health.is_healing
+		and wall_pullback < 0.55
+	)
+	ads_factor = lerpf(ads_factor, 1.0 if wants_ads else 0.0, clampf(delta * 12.5, 0.0, 1.0))
 	if weapon_system != null:
 		weapon_system.call("tick_weapon", delta, input_hub, self)
 	if grenade_system != null:
@@ -271,5 +316,5 @@ func _compute_sway_scale() -> float:
 	elif stance == Stance.PRONE:
 		scale_val = 0.35
 	if ads_factor > 0.2:
-		scale_val *= 0.45
-	return scale_val
+		scale_val *= 0.42
+	return scale_val + (1.0 - stamina) * 0.65

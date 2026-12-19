@@ -1,10 +1,12 @@
 class_name TacticalHUD
 extends CanvasLayer
 
-## Single-CanvasLayer tactical HUD staying strictly within the mobile budget:
-## zero string allocations in _process, dynamic crosshair, hitmarker flash,
-## suppression/blood vignette, objective counter, ammo/HP panel, end screen
-## and mobile touch controls.
+## Single-CanvasLayer tactical mobile HUD: safe-area panels, rotating compass
+## bearing bar, objective indicator, HP/stamina/stance badge, weapon/ammo card,
+## directional red damage arc, dynamic crosshair, hitmarker flash, suppression
+## vignette and custom-drawn multi-touch controls.
+
+var touch_controls: TouchControls
 
 var _player: PlayerController
 var _weapons: WeaponSystem
@@ -12,44 +14,50 @@ var _audio: AudioDirector
 var _on_restart: Callable
 var _root: Control
 var _crosshair: Control
+var _compass: Control
 var _vignette: ColorRect
 var _damage_flash: ColorRect
 var _obj_label: Label
 var _msg_label: Label
 var _ammo_label: Label
 var _hp_label: Label
+var _hp_bar: ColorRect
+var _stamina_bar: ColorRect
+var _stance_label: Label
 var _grenade_label: Label
 var _end_panel: PanelContainer
 var _end_title: Label
 var _end_stats: Label
-var _touch: TouchControls
-var _pause_btn: Button
 var _mute_btn: Button
 
 var _suppression: float = 0.0
 var _damage_alpha: float = 0.0
+var _damage_angle: float = 0.0
 var _hitmarker_timer: float = 0.0
 var _hitmarker_kill: bool = false
 var _msg_timer: float = 0.0
 var _spread_px: float = 12.0
+var _last_stance: int = -1
+var _font: Font
 
 
 func _ready() -> void:
 	layer = 1
+	_font = ThemeDB.fallback_font
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	_build_overlays()
-	_build_labels()
+	_build_hud_cards()
 	_build_end_panel()
 	_connect_events()
 
 
 func _process(delta: float) -> void:
 	if _damage_alpha > 0.0:
-		_damage_alpha = maxf(0.0, _damage_alpha - delta * 2.2)
-		_damage_flash.color = Color(0.68, 0.08, 0.08, _damage_alpha)
+		_damage_alpha = maxf(0.0, _damage_alpha - delta * 2.1)
+		_damage_flash.color = Color(0.66, 0.08, 0.08, _damage_alpha * 0.45)
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer = maxf(0.0, _hitmarker_timer - delta)
 	if _msg_timer > 0.0:
@@ -57,11 +65,17 @@ func _process(delta: float) -> void:
 		if _msg_timer <= 0.0:
 			_msg_label.text = ""
 	if _weapons != null and _player != null:
-		var ads_fade: float = clampf(1.0 - _player.ads_factor * 1.15, 0.0, 1.0)
+		var ads_fade: float = clampf(1.0 - _player.ads_factor * 1.25, 0.0, 1.0)
 		_crosshair.modulate.a = ads_fade
 		_spread_px = lerpf(8.0, 38.0, clampf(_weapons.get_crosshair_spread() * 14.0, 0.0, 1.0))
-	_vignette.color = Color(0.02, 0.02, 0.03, _suppression * 0.52)
+		_stamina_bar.size.x = 160.0 * clampf(_player.stamina, 0.0, 1.0)
+		var st_i: int = int(_player.stance)
+		if st_i != _last_stance:
+			_last_stance = st_i
+			_stance_label.text = "PRONE" if st_i == 2 else ("CROUCH" if st_i == 1 else "STAND")
+	_vignette.color = Color(0.02, 0.02, 0.03, _suppression * 0.56)
 	_crosshair.queue_redraw()
+	_compass.queue_redraw()
 
 
 func setup(
@@ -71,17 +85,17 @@ func setup(
 	_weapons = weapons
 	_audio = audio
 	_on_restart = on_restart
-	_touch = TouchControls.new()
-	_root.add_child(_touch)
-	_touch.setup(player.input_hub)
+	touch_controls = TouchControls.new()
+	_root.add_child(touch_controls)
+	touch_controls.setup(player.input_hub)
 	_root.move_child(_end_panel, _root.get_child_count() - 1)
 
 
 func hide_end_panel() -> void:
 	if _end_panel != null:
 		_end_panel.visible = false
-	if _touch != null:
-		_touch.visible = true
+	if touch_controls != null:
+		touch_controls.visible = true
 
 
 func _connect_events() -> void:
@@ -98,79 +112,150 @@ func _connect_events() -> void:
 
 func _build_overlays() -> void:
 	_vignette = ColorRect.new()
-	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette.color = Color(0.0, 0.0, 0.0, 0.0)
 	_root.add_child(_vignette)
 
 	_damage_flash = ColorRect.new()
-	_damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_damage_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_damage_flash.color = Color(0.68, 0.08, 0.08, 0.0)
+	_damage_flash.color = Color(0.66, 0.08, 0.08, 0.0)
 	_root.add_child(_damage_flash)
 
 	_crosshair = Control.new()
-	_crosshair.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.draw.connect(_draw_crosshair)
 	_root.add_child(_crosshair)
+
+	_compass = Control.new()
+	_compass.anchor_left = 0.5
+	_compass.anchor_right = 0.5
+	_compass.offset_left = -190.0
+	_compass.offset_right = 190.0
+	_compass.offset_top = 10.0
+	_compass.offset_bottom = 36.0
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_compass.draw.connect(_draw_compass)
+	_root.add_child(_compass)
 
 
 func _draw_crosshair() -> void:
 	var c: Vector2 = _crosshair.size * 0.5
 	var g: float = _spread_px
 	var l: float = 9.0
-	var col: Color = Color(0.95, 0.96, 0.92, 0.85)
+	var col: Color = Color(0.95, 0.96, 0.92, 0.88)
 	_crosshair.draw_line(c + Vector2(-g - l, 0), c + Vector2(-g, 0), col, 2.0)
 	_crosshair.draw_line(c + Vector2(g, 0), c + Vector2(g + l, 0), col, 2.0)
 	_crosshair.draw_line(c + Vector2(0, -g - l), c + Vector2(0, -g), col, 2.0)
 	_crosshair.draw_line(c + Vector2(0, g), c + Vector2(0, g + l), col, 2.0)
 	if _hitmarker_timer > 0.0:
-		var hc: Color = Color(1.0, 0.22, 0.18, 0.95) if _hitmarker_kill else Color(1, 1, 1, 0.92)
-		var d1: float = 6.0
-		var d2: float = 15.0
-		_crosshair.draw_line(c + Vector2(-d2, -d2), c + Vector2(-d1, -d1), hc, 2.4)
-		_crosshair.draw_line(c + Vector2(d1, -d1), c + Vector2(d2, -d2), hc, 2.4)
-		_crosshair.draw_line(c + Vector2(-d2, d2), c + Vector2(-d1, d1), hc, 2.4)
-		_crosshair.draw_line(c + Vector2(d1, d1), c + Vector2(d2, d2), hc, 2.4)
+		var hc: Color = Color(1.0, 0.22, 0.16, 0.95) if _hitmarker_kill else Color(1, 1, 1, 0.94)
+		_crosshair.draw_line(c + Vector2(-15, -15), c + Vector2(-6, -6), hc, 2.6)
+		_crosshair.draw_line(c + Vector2(6, -6), c + Vector2(15, -15), hc, 2.6)
+		_crosshair.draw_line(c + Vector2(-15, 15), c + Vector2(-6, 6), hc, 2.6)
+		_crosshair.draw_line(c + Vector2(6, 6), c + Vector2(15, 15), hc, 2.6)
+	if _damage_alpha > 0.05:
+		var arc_col: Color = Color(1.0, 0.18, 0.14, clampf(_damage_alpha, 0.0, 0.85))
+		_crosshair.draw_arc(
+			c, 84.0, _damage_angle - 0.35, _damage_angle + 0.35, 16, arc_col, 5.0
+		)
 
 
-func _build_labels() -> void:
-	_obj_label = _make_label(Vector2(0.5, 0.0), Vector2(-180, 14), Vector2(360, 28), 18)
+func _draw_compass() -> void:
+	var w: float = _compass.size.x
+	var h: float = _compass.size.y
+	_compass.draw_rect(Rect2(0, 0, w, h), Color(0.05, 0.06, 0.08, 0.50))
+	var yaw_deg: float = 0.0
+	if _player != null:
+		yaw_deg = fposmod(rad_to_deg(-_player.rotation.y), 360.0)
+	var cardinals: Dictionary = {
+		0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"
+	}
+	for deg_key in cardinals.keys():
+		var diff: float = wrapf(float(deg_key) - yaw_deg, -180.0, 180.0)
+		if absf(diff) > 75.0:
+			continue
+		var px: float = w * 0.5 + (diff / 75.0) * (w * 0.48)
+		var tick_col: Color = Color(0.9, 0.9, 0.85, 0.65)
+		_compass.draw_line(Vector2(px, h - 6), Vector2(px, h - 1), tick_col, 1.5)
+		if _font != null:
+			var label: String = str(cardinals[deg_key])
+			var tsz: Vector2 = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
+			_compass.draw_string(
+				_font, Vector2(px - tsz.x * 0.5, 16), label, HORIZONTAL_ALIGNMENT_CENTER, -1, 13,
+				Color(0.98, 0.94, 0.82, 0.92)
+			)
+	_compass.draw_line(Vector2(w * 0.5, 0), Vector2(w * 0.5, 6), Color(1.0, 0.78, 0.28, 0.95), 2.5)
+
+
+func _build_hud_cards() -> void:
+	_obj_label = _make_label(Vector2(0.5, 0.0), Vector2(-190, 40), Vector2(380, 24), 14)
 	_obj_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	_msg_label = _make_label(Vector2(0.5, 0.16), Vector2(-220, 0), Vector2(440, 32), 20)
+	_msg_label = _make_label(Vector2(0.5, 0.14), Vector2(-220, 0), Vector2(440, 32), 20)
 	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_msg_label.modulate = Color(1.0, 0.88, 0.45)
+	_msg_label.modulate = Color(1.0, 0.88, 0.42)
 
-	_hp_label = _make_label(Vector2(0.0, 0.0), Vector2(18, 16), Vector2(260, 30), 18)
-	_grenade_label = _make_label(Vector2(0.0, 0.0), Vector2(18, 46), Vector2(240, 26), 15)
-	_ammo_label = _make_label(Vector2(1.0, 0.0), Vector2(-290, 16), Vector2(270, 34), 19)
+	var left_bg: ColorRect = ColorRect.new()
+	left_bg.position = Vector2(14, 12)
+	left_bg.size = Vector2(190, 74)
+	left_bg.color = Color(0.05, 0.06, 0.08, 0.52)
+	left_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(left_bg)
+
+	_hp_label = _make_label(Vector2(0.0, 0.0), Vector2(24, 16), Vector2(170, 22), 14)
+	_hp_bar = ColorRect.new()
+	_hp_bar.position = Vector2(24, 40)
+	_hp_bar.size = Vector2(160, 8)
+	_hp_bar.color = Color(0.28, 0.82, 0.36, 0.92)
+	_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hp_bar)
+
+	_stamina_bar = ColorRect.new()
+	_stamina_bar.position = Vector2(24, 52)
+	_stamina_bar.size = Vector2(160, 4)
+	_stamina_bar.color = Color(0.88, 0.78, 0.38, 0.85)
+	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_stamina_bar)
+
+	_stance_label = _make_label(Vector2(0.0, 0.0), Vector2(24, 60), Vector2(82, 20), 12)
+	_grenade_label = _make_label(Vector2(0.0, 0.0), Vector2(96, 60), Vector2(104, 20), 12)
+
+	var right_bg: ColorRect = ColorRect.new()
+	right_bg.anchor_left = 1.0
+	right_bg.anchor_right = 1.0
+	right_bg.offset_left = -268
+	right_bg.offset_right = -14
+	right_bg.offset_top = 12
+	right_bg.offset_bottom = 52
+	right_bg.color = Color(0.05, 0.06, 0.08, 0.52)
+	right_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(right_bg)
+
+	_ammo_label = _make_label(Vector2(1.0, 0.0), Vector2(-262, 18), Vector2(238, 28), 16)
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	_pause_btn = Button.new()
-	_pause_btn.text = "RESTART"
-	_pause_btn.focus_mode = Control.FOCUS_NONE
-	_pause_btn.anchor_left = 1.0
-	_pause_btn.anchor_right = 1.0
-	_pause_btn.offset_left = -104
-	_pause_btn.offset_right = -14
-	_pause_btn.offset_top = 54
-	_pause_btn.offset_bottom = 86
-	_pause_btn.pressed.connect(func() -> void: _restart_clicked())
-	_root.add_child(_pause_btn)
-
-	_mute_btn = Button.new()
-	_mute_btn.text = "SFX ON"
-	_mute_btn.focus_mode = Control.FOCUS_NONE
-	_mute_btn.anchor_left = 1.0
-	_mute_btn.anchor_right = 1.0
-	_mute_btn.offset_left = -194
-	_mute_btn.offset_right = -112
-	_mute_btn.offset_top = 54
-	_mute_btn.offset_bottom = 86
+	var rst_btn: Button = _make_top_btn("RST", -94, -14)
+	rst_btn.pressed.connect(func() -> void: _restart_clicked())
+	_mute_btn = _make_top_btn("SFX", -182, -102)
 	_mute_btn.pressed.connect(func() -> void: _toggle_mute())
-	_root.add_child(_mute_btn)
+
+
+func _make_top_btn(label: String, left_off: float, right_off: float) -> Button:
+	var btn: Button = Button.new()
+	btn.text = label
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.anchor_left = 1.0
+	btn.anchor_right = 1.0
+	btn.offset_left = left_off
+	btn.offset_right = right_off
+	btn.offset_top = 58
+	btn.offset_bottom = 90
+	btn.modulate = Color(1.0, 1.0, 1.0, 0.80)
+	_root.add_child(btn)
+	return btn
 
 
 func _build_end_panel() -> void:
@@ -179,8 +264,8 @@ func _build_end_panel() -> void:
 	_end_panel.anchor_right = 0.5
 	_end_panel.anchor_top = 0.5
 	_end_panel.anchor_bottom = 0.5
-	_end_panel.offset_left = -190
-	_end_panel.offset_right = 190
+	_end_panel.offset_left = -200
+	_end_panel.offset_right = 200
 	_end_panel.offset_top = -120
 	_end_panel.offset_bottom = 120
 	_end_panel.visible = false
@@ -229,14 +314,19 @@ func _on_weapon_state(
 
 
 func _on_health_changed(
-	hp: float, _max_hp: float, bandages: int, is_bleeding: bool, is_healing: bool
+	hp: float, max_hp: float, bandages: int, is_bleeding: bool, is_healing: bool
 ) -> void:
-	var tag: String = " [HEAL]" if is_healing else (" [BLEED]" if is_bleeding else "")
-	_hp_label.text = "HP %d  |  B %d%s" % [ceili(hp), bandages, tag]
+	var ratio: float = clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	_hp_bar.size.x = 160.0 * ratio
+	_hp_bar.color = Color(0.86, 0.22, 0.18) if ratio < 0.35 else (
+		Color(0.92, 0.72, 0.22) if ratio < 0.65 else Color(0.28, 0.82, 0.36)
+	)
+	var tag: String = " HEAL" if is_healing else (" BLEED" if is_bleeding else "")
+	_hp_label.text = "HP %d | B %d%s" % [ceili(hp), bandages, tag]
 
 
 func _on_grenades_changed(frag_count: int, smoke_count: int) -> void:
-	_grenade_label.text = "FRAG %d  |  SMK %d" % [frag_count, smoke_count]
+	_grenade_label.text = "F:%d S:%d" % [frag_count, smoke_count]
 
 
 func _on_objective_updated(
@@ -257,8 +347,13 @@ func _on_suppression_changed(actor: Node3D, amount: float) -> void:
 		_suppression = clampf(amount, 0.0, 1.0)
 
 
-func _on_player_damaged(_origin: Vector3, amount: float) -> void:
-	_damage_alpha = clampf(_damage_alpha + amount * 0.015, 0.18, 0.65)
+func _on_player_damaged(origin: Vector3, amount: float) -> void:
+	_damage_alpha = clampf(_damage_alpha + amount * 0.022, 0.28, 0.85)
+	if _player != null:
+		var local_dir: Vector3 = _player.global_transform.basis.inverse() * (
+			origin - _player.global_position
+		)
+		_damage_angle = atan2(local_dir.z, local_dir.x)
 
 
 func _on_hud_message(text: String, duration: float) -> void:
@@ -267,8 +362,8 @@ func _on_hud_message(text: String, duration: float) -> void:
 
 
 func _on_match_ended(victory: bool, kills: int, headshots: int, elapsed_sec: float) -> void:
-	if _touch != null:
-		_touch.visible = false
+	if touch_controls != null:
+		touch_controls.visible = false
 	_end_title.text = "SECTOR CLEARED" if victory else "KIA"
 	_end_stats.text = (
 		"Kills: %d  |  Headshots: %d  |  Time: %.1fs" % [kills, headshots, elapsed_sec]
@@ -286,4 +381,4 @@ func _toggle_mute() -> void:
 		return
 	var next_muted: bool = not _audio.muted
 	_audio.set_muted(next_muted)
-	_mute_btn.text = "SFX OFF" if next_muted else "SFX ON"
+	_mute_btn.text = "OFF" if next_muted else "SFX"

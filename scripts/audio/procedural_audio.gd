@@ -58,7 +58,8 @@ static func _noise_float(state: int) -> float:
 static func _make_gunshot(
 	duration: float, body_hz: float, gain: float, seed_val: int
 ) -> AudioStreamWAV:
-	var count: int = int(duration * float(SAMPLE_RATE))
+	var total_dur: float = duration + 0.16
+	var count: int = int(total_dur * float(SAMPLE_RATE))
 	var out: PackedFloat32Array = PackedFloat32Array()
 	out.resize(count)
 	var rng: int = seed_val
@@ -68,12 +69,16 @@ static func _make_gunshot(
 		rng = _next_noise(rng)
 		var white: float = _noise_float(rng)
 		lp = lerpf(lp, white, 0.22 + 0.55 * exp(-t * 28.0))
-		var crack: float = white * exp(-t * 95.0) * 1.1
+		var crack: float = white * exp(-t * 95.0) * 1.15
 		var body_freq: float = body_hz * (0.45 + 0.55 * exp(-t * 18.0))
-		var punch: float = sin(TAU * body_freq * t) * exp(-t * 22.0) * 0.78
-		var tail: float = lp * exp(-t * 9.5) * 0.62
-		var sample: float = (crack + punch + tail) * gain
-		out[i] = _soft_clip(sample * 1.35)
+		var punch: float = sin(TAU * body_freq * t) * exp(-t * 22.0) * 0.88
+		var tail: float = lp * exp(-t * 8.5) * 0.65
+		var slap: float = 0.0
+		if t > 0.11:
+			var te: float = t - 0.11
+			slap = lp * exp(-te * 11.0) * 0.34
+		var sample: float = (crack + punch + tail + slap) * gain
+		out[i] = _soft_clip(sample * 1.45)
 	return _make_wav(out)
 
 

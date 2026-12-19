@@ -9,8 +9,10 @@ var _decal_pool: ObjectPool
 var _casing_pool: ObjectPool
 var _explosion_pool: ObjectPool
 var _smoke_pool: ObjectPool
-var _muzzle_flash: MeshInstance3D
+var _muzzle_flash: Node3D
+var _muzzle_light: OmniLight3D
 var _muzzle_timer: float = 0.0
+var _decal_tex: ImageTexture
 var _active_bursts: Array[Dictionary] = []
 var _active_casings: Array[Dictionary] = []
 var _active_explosions: Array[Dictionary] = []
@@ -18,6 +20,7 @@ var _active_smoke: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	_decal_tex = ProceduralTextures.get_bullet_decal()
 	_impact_pool = _create_pool("ImpactPool", Game.MAX_POOL_IMPACTS, _make_impact_node)
 	_decal_pool = _create_pool("DecalPool", Game.MAX_POOL_DECALS, _make_decal_node)
 	_casing_pool = _create_pool("CasingPool", Game.MAX_POOL_CASINGS, _make_casing_node)
@@ -33,6 +36,7 @@ func _process(delta: float) -> void:
 		_muzzle_timer -= delta
 		if _muzzle_timer <= 0.0:
 			_muzzle_flash.visible = false
+			_muzzle_light.visible = false
 	_tick_bursts(delta)
 	_tick_casings(delta)
 	_tick_explosions(delta)
@@ -44,7 +48,10 @@ func spawn_muzzle_flash(world_pos: Vector3, scale_val: float = 1.0) -> void:
 	_muzzle_flash.scale = Vector3.ONE * randf_range(0.75, 1.35) * scale_val
 	_muzzle_flash.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
 	_muzzle_flash.visible = true
-	_muzzle_timer = 0.038
+	_muzzle_light.global_position = world_pos
+	_muzzle_light.light_energy = 3.2 * scale_val
+	_muzzle_light.visible = true
+	_muzzle_timer = 0.042
 
 
 func spawn_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3) -> void:
@@ -86,6 +93,7 @@ func reset_effects() -> void:
 	_active_explosions.clear()
 	_active_smoke.clear()
 	_muzzle_flash.visible = false
+	_muzzle_light.visible = false
 	_impact_pool.release_all()
 	_decal_pool.release_all()
 	_casing_pool.release_all()
@@ -102,23 +110,39 @@ func _create_pool(pool_name: String, cap: int, factory: Callable) -> ObjectPool:
 
 
 func _build_muzzle_flash() -> void:
-	_muzzle_flash = MeshInstance3D.new()
+	_muzzle_flash = Node3D.new()
 	_muzzle_flash.name = "MuzzleFlash"
-	var sphere: SphereMesh = SphereMesh.new()
-	sphere.radius = 0.08
-	sphere.height = 0.16
-	sphere.radial_segments = 6
-	sphere.rings = 4
-	_muzzle_flash.mesh = sphere
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.78, 0.34, 0.95)
+	mat.albedo_color = Color(1.0, 0.78, 0.30, 0.94)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_muzzle_flash.material_override = mat
-	_muzzle_flash.layers = Game.RENDER_EFFECTS
-	_muzzle_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var sizes: Array[Vector3] = [
+		Vector3(0.24, 0.06, 0.02),
+		Vector3(0.06, 0.24, 0.02),
+		Vector3(0.05, 0.05, 0.26),
+	]
+	for i in range(sizes.size()):
+		var blade: MeshInstance3D = MeshInstance3D.new()
+		var box: BoxMesh = BoxMesh.new()
+		box.size = sizes[i]
+		blade.mesh = box
+		blade.material_override = mat
+		blade.layers = Game.RENDER_EFFECTS
+		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_muzzle_flash.add_child(blade)
 	_muzzle_flash.visible = false
 	add_child(_muzzle_flash)
+
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "MuzzleFlashLight"
+	_muzzle_light.light_color = Color(1.0, 0.72, 0.34)
+	_muzzle_light.light_energy = 3.2
+	_muzzle_light.omni_range = 7.5
+	_muzzle_light.shadow_enabled = false
+	_muzzle_light.visible = false
+	add_child(_muzzle_light)
 
 
 func _on_bullet_impact(pos: Vector3, normal: Vector3, surface: StringName) -> void:
@@ -263,8 +287,9 @@ func _make_decal_node() -> Node3D:
 	mesh_inst.mesh = quad
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.08, 0.08, 0.08, 0.88)
+	mat.albedo_texture = _decal_tex
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh_inst.material_override = mat
 	mesh_inst.layers = Game.RENDER_DECALS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

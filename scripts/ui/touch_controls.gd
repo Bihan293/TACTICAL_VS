@@ -1,35 +1,74 @@
 class_name TouchControls
 extends Control
 
-## Ergonomic mobile touch overlay: left floating virtual joystick, right
-## swipe-look area, and translucent tactical action buttons wired to PlayerInput.
+## Custom-drawn multi-touch tactical FPS controls modeled on proven Android
+## layout geometry: safe-area clamped, full simultaneous multi-touch tracking
+## (joystick + look + fire + lean/crouch), glowing state feedback and crisp
+## translucent glass styling with zero default gray Godot Button widgets.
+
+const JOY_RADIUS: float = 76.0
+const FIRE_RADIUS: float = 64.0
+const SMALL_RADIUS: float = 34.0
+const PAD: float = 16.0
+
+const LABELS: Dictionary = {
+	"fire": "FIRE",
+	"ads": "ADS",
+	"reload": "R",
+	"crouch": "CR",
+	"prone": "PR",
+	"weapon": "WPN",
+	"frag": "GRN",
+	"smoke": "SMK",
+	"heal": "HEAL",
+	"arty": "ARTY",
+	"sprint": "SPR",
+	"lean_l": "<",
+	"lean_r": ">",
+	"mode": "MODE",
+}
 
 var _input_hub: PlayerInput
-var _joy_finger: int = -1
+var _joy_touch: int = -1
 var _joy_origin: Vector2 = Vector2.ZERO
-var _joy_knob: Vector2 = Vector2.ZERO
-var _joy_radius: float = 68.0
-var _look_finger: int = -1
+var _joy_value: Vector2 = Vector2.ZERO
+var _look_touch: int = -1
 var _look_last: Vector2 = Vector2.ZERO
-var _ads_btn: Button
-var _sprint_btn: Button
-var _fire_btn: Button
+var _button_touches: Dictionary = {}
+var _active: Dictionary = {}
+var _ads_on: bool = false
+var _layout: Dictionary = {}
+var _font: Font
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_buttons()
+	set_process_input(true)
+	_font = ThemeDB.fallback_font
+	resized.connect(_rebuild_layout)
+	_rebuild_layout()
 
 
 func _draw() -> void:
-	if _joy_finger >= 0:
-		draw_arc(_joy_origin, _joy_radius, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.36), 3.0)
-		draw_circle(_joy_origin + _joy_knob, 26.0, Color(1.0, 1.0, 1.0, 0.42))
-	else:
-		var rest: Vector2 = Vector2(128.0, size.y - 135.0)
-		draw_arc(rest, _joy_radius, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.22), 2.0)
-		draw_circle(rest, 22.0, Color(1.0, 1.0, 1.0, 0.16))
+	if _layout.is_empty():
+		_rebuild_layout()
+	var joy_rest: Vector2 = _layout.get("joy", Vector2(120.0, 580.0)) as Vector2
+	var joy_center: Vector2 = _joy_origin if _joy_touch >= 0 else joy_rest
+	var joy_knob: Vector2 = joy_center + Vector2(_joy_value.x, -_joy_value.y) * JOY_RADIUS * 0.72
+	draw_circle(joy_center, JOY_RADIUS, Color(0.06, 0.08, 0.10, 0.34))
+	draw_arc(joy_center, JOY_RADIUS, 0.0, TAU, 36, Color(0.92, 0.94, 0.90, 0.42), 2.5)
+	draw_circle(joy_knob, 28.0, Color(0.95, 0.96, 0.92, 0.46 if _joy_touch >= 0 else 0.28))
+	draw_arc(joy_knob, 28.0, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.65), 1.8)
+
+	for id_key in LABELS.keys():
+		var id: String = str(id_key)
+		if not _layout.has(id):
+			continue
+		var center: Vector2 = _layout[id] as Vector2
+		var radius: float = button_radius(id)
+		var is_on: bool = bool(_active.get(id, false)) or (id == "ads" and _ads_on)
+		_draw_button(center, radius, str(LABELS[id]), id == "fire", is_on)
 
 
 func _input(event: InputEvent) -> void:
@@ -43,137 +82,195 @@ func _input(event: InputEvent) -> void:
 
 func setup(input_hub: PlayerInput) -> void:
 	_input_hub = input_hub
+	_rebuild_layout()
+
+
+func button_radius(id: String) -> float:
+	if id == "fire":
+		return FIRE_RADIUS
+	if id == "ads":
+		return 44.0
+	return SMALL_RADIUS
+
+
+func get_layout_snapshot(view_size: Vector2) -> Dictionary:
+	return compute_layout(view_size, Rect2(Vector2.ZERO, view_size))
+
+
+func compute_layout(view_size: Vector2, safe: Rect2) -> Dictionary:
+	var left: float = safe.position.x + PAD
+	var right: float = safe.position.x + safe.size.x - PAD
+	var bottom: float = safe.position.y + safe.size.y - PAD
+	if safe.size.x < 100.0 or safe.size.y < 100.0:
+		left = PAD
+		right = view_size.x - PAD
+		bottom = view_size.y - PAD
+
+	return {
+		"joy": Vector2(left + JOY_RADIUS + 20.0, bottom - JOY_RADIUS - 16.0),
+		"sprint": Vector2(left + 44.0, bottom - 228.0),
+		"lean_l": Vector2(left + 44.0, bottom - 310.0),
+		"lean_r": Vector2(left + 126.0, bottom - 310.0),
+		"fire": Vector2(right - FIRE_RADIUS - 14.0, bottom - FIRE_RADIUS - 18.0),
+		"ads": Vector2(right - 196.0, bottom - 68.0),
+		"reload": Vector2(right - 66.0, bottom - 208.0),
+		"crouch": Vector2(right - 186.0, bottom - 166.0),
+		"prone": Vector2(right - 270.0, bottom - 166.0),
+		"weapon": Vector2(right - 66.0, bottom - 290.0),
+		"mode": Vector2(right - 150.0, bottom - 290.0),
+		"frag": Vector2(right - 234.0, bottom - 252.0),
+		"smoke": Vector2(right - 316.0, bottom - 252.0),
+		"heal": Vector2(right - 234.0, bottom - 332.0),
+		"arty": Vector2(right - 66.0, bottom - 372.0),
+	}
+
+
+func _rebuild_layout() -> void:
+	var view: Vector2 = size
+	if view.x < 100.0 or view.y < 100.0:
+		view = get_viewport_rect().size
+	var safe: Rect2 = _safe_rect(view)
+	_layout = compute_layout(view, safe)
+	queue_redraw()
+
+
+func _safe_rect(view_size: Vector2) -> Rect2:
+	var screen: Vector2 = Vector2(DisplayServer.screen_get_size())
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	if screen.x <= 1.0 or screen.y <= 1.0 or safe.size.x <= 0 or safe.size.y <= 0:
+		return Rect2(Vector2.ZERO, view_size)
+	var scale_v: Vector2 = Vector2(view_size.x / screen.x, view_size.y / screen.y)
+	return Rect2(Vector2(safe.position) * scale_v, Vector2(safe.size) * scale_v)
+
+
+func _draw_button(
+	center: Vector2, radius: float, label: String, is_fire: bool, is_on: bool
+) -> void:
+	var fill: Color = Color(0.06, 0.08, 0.10, 0.42)
+	var rim: Color = Color(0.92, 0.94, 0.90, 0.48)
+	if is_fire:
+		fill = Color(0.58, 0.14, 0.12, 0.62 if is_on else 0.44)
+		rim = Color(1.0, 0.45, 0.36, 0.88 if is_on else 0.64)
+	elif is_on:
+		fill = Color(0.92, 0.66, 0.22, 0.56)
+		rim = Color(1.0, 0.88, 0.48, 0.95)
+	draw_circle(center, radius, fill)
+	draw_arc(center, radius, 0.0, TAU, 28, rim, 2.6 if is_on else 1.8)
+	if _font != null:
+		var fsize: int = 18 if is_fire else 14
+		var tsize: Vector2 = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
+		draw_string(
+			_font,
+			center + Vector2(-tsize.x * 0.5, fsize * 0.36),
+			label,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			-1,
+			fsize,
+			Color(0.98, 0.98, 0.96, 0.96)
+		)
+
+
+func _hit_button(pos: Vector2) -> String:
+	for id_key in LABELS.keys():
+		var id: String = str(id_key)
+		if not _layout.has(id):
+			continue
+		var center: Vector2 = _layout[id] as Vector2
+		if pos.distance_to(center) <= button_radius(id) + 10.0:
+			return id
+	return ""
 
 
 func _handle_touch(ev: InputEventScreenTouch) -> void:
-	var half_x: float = size.x * 0.44
+	if _layout.is_empty():
+		_rebuild_layout()
 	if ev.pressed:
-		if ev.position.x < half_x and _joy_finger == -1:
-			_joy_finger = ev.index
-			_joy_origin = ev.position
-			_joy_knob = Vector2.ZERO
+		var btn_id: String = _hit_button(ev.position)
+		if btn_id != "":
+			_button_touches[ev.index] = btn_id
+			_active[btn_id] = true
+			_on_button_down(btn_id)
 			queue_redraw()
-		elif ev.position.x >= half_x and _look_finger == -1:
-			if not _hits_button(ev.position):
-				_look_finger = ev.index
-				_look_last = ev.position
+			return
+		var half_x: float = size.x * 0.42
+		if ev.position.x < half_x and _joy_touch == -1:
+			_joy_touch = ev.index
+			_joy_origin = ev.position
+			_joy_value = Vector2.ZERO
+			queue_redraw()
+		elif ev.position.x >= half_x and _look_touch == -1:
+			_look_touch = ev.index
+			_look_last = ev.position
 		return
 
-	if ev.index == _joy_finger:
-		_joy_finger = -1
-		_joy_knob = Vector2.ZERO
+	if _button_touches.has(ev.index):
+		var released_id: String = str(_button_touches[ev.index])
+		_button_touches.erase(ev.index)
+		_active.erase(released_id)
+		_on_button_up(released_id)
+		queue_redraw()
+	elif ev.index == _joy_touch:
+		_joy_touch = -1
+		_joy_value = Vector2.ZERO
 		_input_hub.set_touch_move(Vector2.ZERO)
 		queue_redraw()
-	elif ev.index == _look_finger:
-		_look_finger = -1
+	elif ev.index == _look_touch:
+		_look_touch = -1
 
 
 func _handle_drag(ev: InputEventScreenDrag) -> void:
-	if ev.index == _joy_finger:
+	if ev.index == _joy_touch:
 		var offset: Vector2 = ev.position - _joy_origin
-		if offset.length() > _joy_radius:
-			offset = offset.normalized() * _joy_radius
-		_joy_knob = offset
-		_input_hub.set_touch_move(Vector2(offset.x / _joy_radius, -offset.y / _joy_radius))
+		var max_r: float = JOY_RADIUS * 0.85
+		if offset.length() > max_r:
+			offset = offset.normalized() * max_r
+		_joy_value = Vector2(offset.x / max_r, -offset.y / max_r)
+		_input_hub.set_touch_move(_joy_value)
 		queue_redraw()
-	elif ev.index == _look_finger:
+	elif ev.index == _look_touch:
 		var delta: Vector2 = ev.position - _look_last
 		_look_last = ev.position
 		_input_hub.add_touch_look(delta)
 
 
-func _hits_button(pos: Vector2) -> bool:
-	for child in get_children():
-		if child is Button and (child as Button).get_global_rect().has_point(pos):
-			return true
-	return false
+func _on_button_down(id: String) -> void:
+	match id:
+		"fire":
+			_input_hub.set_touch_fire(true)
+		"ads":
+			_ads_on = not _ads_on
+			_input_hub.set_touch_ads(_ads_on)
+		"sprint":
+			_input_hub.set_touch_sprint(true)
+		"lean_l":
+			_input_hub.set_touch_lean(-1.0)
+		"lean_r":
+			_input_hub.set_touch_lean(1.0)
+		"reload":
+			_input_hub.trigger_reload()
+		"crouch":
+			_input_hub.trigger_crouch()
+		"prone":
+			_input_hub.trigger_prone()
+		"weapon":
+			_input_hub.trigger_cycle_weapon()
+		"mode":
+			_input_hub.fire_mode_pressed = true
+		"frag":
+			_input_hub.trigger_frag()
+		"smoke":
+			_input_hub.throw_smoke_pressed = true
+		"heal":
+			_input_hub.trigger_heal()
+		"arty":
+			_input_hub.trigger_artillery()
 
 
-func _build_buttons() -> void:
-	_fire_btn = _make_btn("FIRE", Vector2(1.0, 1.0), Vector2(-132, -138), Vector2(96, 96))
-	_fire_btn.button_down.connect(func() -> void: _set_fire(true))
-	_fire_btn.button_up.connect(func() -> void: _set_fire(false))
-
-	_ads_btn = _make_btn("ADS", Vector2(1.0, 1.0), Vector2(-232, -118), Vector2(78, 70))
-	_ads_btn.pressed.connect(func() -> void: _toggle_ads())
-
-	var reload_btn: Button = _make_btn("R", Vector2(1.0, 1.0), Vector2(-114, -242), Vector2(68, 60))
-	reload_btn.pressed.connect(func() -> void: _trigger("trigger_reload"))
-
-	var crouch_btn: Button = _make_btn(
-		"CR", Vector2(1.0, 1.0), Vector2(-226, -206), Vector2(66, 56)
-	)
-	crouch_btn.pressed.connect(func() -> void: _trigger("trigger_crouch"))
-
-	var prone_btn: Button = _make_btn("PR", Vector2(1.0, 1.0), Vector2(-304, -206), Vector2(66, 56))
-	prone_btn.pressed.connect(func() -> void: _trigger("trigger_prone"))
-
-	var wpn_btn: Button = _make_btn("WPN", Vector2(1.0, 1.0), Vector2(-114, -314), Vector2(68, 54))
-	wpn_btn.pressed.connect(func() -> void: _trigger("trigger_cycle_weapon"))
-
-	var grn_btn: Button = _make_btn("GRN", Vector2(1.0, 1.0), Vector2(-226, -278), Vector2(66, 54))
-	grn_btn.pressed.connect(func() -> void: _trigger("trigger_frag"))
-
-	var heal_btn: Button = _make_btn(
-		"HEAL", Vector2(1.0, 1.0), Vector2(-304, -278), Vector2(66, 54)
-	)
-	heal_btn.pressed.connect(func() -> void: _trigger("trigger_heal"))
-
-	var arty_btn: Button = _make_btn(
-		"ARTY", Vector2(1.0, 1.0), Vector2(-114, -384), Vector2(68, 50)
-	)
-	arty_btn.pressed.connect(func() -> void: _trigger("trigger_artillery"))
-
-	_sprint_btn = _make_btn("SPR", Vector2(0.0, 1.0), Vector2(24, -264), Vector2(68, 52))
-	_sprint_btn.button_down.connect(func() -> void: _set_sprint(true))
-	_sprint_btn.button_up.connect(func() -> void: _set_sprint(false))
-
-	var lean_l: Button = _make_btn("◀", Vector2(0.0, 1.0), Vector2(24, -330), Vector2(56, 50))
-	lean_l.button_down.connect(func() -> void: _set_lean(-1.0))
-	lean_l.button_up.connect(func() -> void: _set_lean(0.0))
-
-	var lean_r: Button = _make_btn("▶", Vector2(0.0, 1.0), Vector2(90, -330), Vector2(56, 50))
-	lean_r.button_down.connect(func() -> void: _set_lean(1.0))
-	lean_r.button_up.connect(func() -> void: _set_lean(0.0))
-
-
-func _make_btn(label: String, anchor: Vector2, offset: Vector2, btn_size: Vector2) -> Button:
-	var btn: Button = Button.new()
-	btn.text = label
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.anchor_left = anchor.x
-	btn.anchor_right = anchor.x
-	btn.anchor_top = anchor.y
-	btn.anchor_bottom = anchor.y
-	btn.offset_left = offset.x
-	btn.offset_top = offset.y
-	btn.offset_right = offset.x + btn_size.x
-	btn.offset_bottom = offset.y + btn_size.y
-	btn.modulate = Color(1.0, 1.0, 1.0, 0.72)
-	add_child(btn)
-	return btn
-
-
-func _set_fire(held: bool) -> void:
-	if _input_hub != null:
-		_input_hub.set_touch_fire(held)
-
-
-func _toggle_ads() -> void:
-	if _input_hub != null:
-		_input_hub.toggle_touch_ads()
-
-
-func _set_sprint(held: bool) -> void:
-	if _input_hub != null:
-		_input_hub.set_touch_sprint(held)
-
-
-func _set_lean(val: float) -> void:
-	if _input_hub != null:
-		_input_hub.set_touch_lean(val)
-
-
-func _trigger(method_name: String) -> void:
-	if _input_hub != null and _input_hub.has_method(method_name):
-		_input_hub.call(method_name)
+func _on_button_up(id: String) -> void:
+	match id:
+		"fire":
+			_input_hub.set_touch_fire(false)
+		"sprint":
+			_input_hub.set_touch_sprint(false)
+		"lean_l", "lean_r":
+			_input_hub.set_touch_lean(0.0)
