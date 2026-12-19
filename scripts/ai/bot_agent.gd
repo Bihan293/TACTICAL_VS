@@ -571,9 +571,7 @@ func _compute_avoidance_dir() -> Vector3:
 		return base_dir
 
 	var s: float = _detour_side
-	var angles: Array[float] = [
-		0.0, 0.55 * s, 1.05 * s, 1.55 * s, -0.55 * s, -1.05 * s, -1.55 * s
-	]
+	var angles: Array[float] = [0.0, 0.55 * s, 1.05 * s, 1.55 * s, -0.55 * s, -1.05 * s, -1.55 * s]
 	for ang in angles:
 		var cand: Vector3 = base_dir.rotated(Vector3.UP, ang)
 		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
@@ -752,9 +750,14 @@ func _update_stance(_delta: float) -> void:
 	var want_crouch: bool = false
 	if state == State.RELOAD:
 		want_crouch = true
-	elif h_speed < 0.75 and (
-		(suppression > 0.78 and _cover_id >= 0)
-		or (role == Role.AUTORIFLE and has_target_sight and _cover_id >= 0 and _target_far(34.0))
+	elif (
+		h_speed < 0.75
+		and (
+			(suppression > 0.78 and _cover_id >= 0)
+			or (
+				role == Role.AUTORIFLE and has_target_sight and _cover_id >= 0 and _target_far(34.0)
+			)
+		)
 	):
 		want_prone = true
 	elif (

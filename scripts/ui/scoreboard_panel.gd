@@ -66,8 +66,7 @@ func refresh() -> void:
 	var blue_rows: Array = data.get("blue", []) as Array
 	var red_rows: Array = data.get("red", []) as Array
 	_tickets_lbl.text = (
-		"BLUE %d (%d)   //   RED %d (%d)"
-		% [b_tkt, blue_rows.size(), r_tkt, red_rows.size()]
+		"BLUE %d (%d)   //   RED %d (%d)" % [b_tkt, blue_rows.size(), r_tkt, red_rows.size()]
 	)
 	_fill_team(_blue_list, blue_rows, Color(0.28, 0.66, 1.0))
 	_fill_team(_red_list, red_rows, Color(0.95, 0.32, 0.26))
