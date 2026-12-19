@@ -13,6 +13,7 @@ var _mats: SurfaceMaterials
 var _props: PropBuilder
 var _cover_registry: CoverRegistry
 var _sector_flags: Dictionary = {}
+var _sector_rings: Dictionary = {}
 
 
 func build_map(
@@ -51,15 +52,17 @@ func reset_destructibles() -> void:
 
 
 func set_sector_flag_owner(sector_id: String, owner: int, contested: bool) -> void:
-	if not _sector_flags.has(sector_id):
-		return
-	var flag: MeshInstance3D = _sector_flags[sector_id] as MeshInstance3D
-	if not is_instance_valid(flag):
-		return
-	if contested:
-		flag.material_override = _mats.hazard
-	else:
-		flag.material_override = _mats.sector_material_for(owner)
+	var target_mat: StandardMaterial3D = (
+		_mats.hazard if contested else _mats.sector_material_for(owner)
+	)
+	if _sector_flags.has(sector_id):
+		var flag: MeshInstance3D = _sector_flags[sector_id] as MeshInstance3D
+		if is_instance_valid(flag):
+			flag.material_override = target_mat
+	if _sector_rings.has(sector_id):
+		var ring: MeshInstance3D = _sector_rings[sector_id] as MeshInstance3D
+		if is_instance_valid(ring):
+			ring.material_override = target_mat
 
 
 func _clear_world() -> void:
@@ -67,6 +70,7 @@ func _clear_world() -> void:
 		child.queue_free()
 	destructibles.clear()
 	_sector_flags.clear()
+	_sector_rings.clear()
 
 
 func _build_terrain_and_perimeter(potato: bool) -> void:
@@ -388,6 +392,22 @@ func _build_sector_beacons() -> void:
 		flag.layers = Game.RENDER_WORLD
 		add_child(flag)
 		_sector_flags[sid] = flag
+
+		var radius: float = float(s.get("radius", 12.0))
+		var ring: MeshInstance3D = MeshInstance3D.new()
+		ring.name = "SectorRing_%s" % sid
+		var torus: TorusMesh = TorusMesh.new()
+		torus.inner_radius = maxf(1.0, radius - 0.24)
+		torus.outer_radius = radius
+		torus.rings = 32
+		torus.ring_segments = 6
+		ring.mesh = torus
+		ring.position = pos + Vector3(0.0, 0.08, 0.0)
+		ring.material_override = _mats.sector_neutral
+		ring.layers = Game.RENDER_WORLD
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ring)
+		_sector_rings[sid] = ring
 
 
 func _register_cover_points() -> void:

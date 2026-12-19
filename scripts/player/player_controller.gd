@@ -51,7 +51,8 @@ var _spawn_yaw: float = 0.0
 var _sound_key: StringName = &"shot_rifle"
 var _was_on_floor: bool = true
 var _last_air_vy: float = 0.0
-var _pending_jump: bool = false
+var _coyote_timer: float = 0.0
+var _jump_buffer_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -87,6 +88,8 @@ func _physics_process(delta: float) -> void:
 	var target_fov: float = camera_rig.base_fov
 	if weapon_system != null and weapon_system.has_method("get_target_fov"):
 		target_fov = float(weapon_system.call("get_target_fov"))
+	if is_sprinting_now:
+		target_fov += 4.5
 	var sway_scale: float = _compute_sway_scale()
 	var strafe_ratio: float = clampf(input_hub.move_vector.x, -1.0, 1.0)
 	camera_rig.update_rig(
@@ -138,7 +141,8 @@ func reset_player() -> void:
 	wall_pullback = 0.0
 	_was_on_floor = true
 	_last_air_vy = 0.0
-	_pending_jump = false
+	_coyote_timer = 0.0
+	_jump_buffer_timer = 0.0
 	if _capsule != null:
 		_capsule.height = STAND_CAPSULE_H
 		_col_shape.position.y = STAND_CAPSULE_H * 0.5
@@ -184,7 +188,7 @@ func _build_body() -> void:
 
 
 func _handle_stance_input() -> void:
-	_pending_jump = false
+	var prev_stance: Stance = stance
 	if input_hub.stance_down_pressed:
 		if stance == Stance.STAND:
 			stance = Stance.CROUCH
@@ -196,7 +200,7 @@ func _handle_stance_input() -> void:
 		elif stance == Stance.CROUCH:
 			stance = Stance.STAND
 		else:
-			_pending_jump = true
+			_jump_buffer_timer = 0.12
 	if input_hub.heal_pressed:
 		health.start_heal()
 	if (
@@ -206,6 +210,9 @@ func _handle_stance_input() -> void:
 		and stance != Stance.STAND
 	):
 		stance = Stance.STAND
+	if stance != prev_stance and camera_rig != null:
+		var drop_impulse: float = 1.6 if stance > prev_stance else 0.7
+		camera_rig.add_landing_impulse(drop_impulse)
 
 
 func _update_capsule_and_eye(delta: float) -> void:
@@ -254,17 +261,26 @@ func _apply_movement(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, target_vel.x, k)
 	velocity.z = lerpf(velocity.z, target_vel.z, k)
 
-	if not is_on_floor():
+	var on_floor: bool = is_on_floor()
+	if on_floor:
+		_coyote_timer = 0.12
+	else:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
 		velocity.y -= GRAVITY * delta
 		_last_air_vy = velocity.y
-	elif _pending_jump and stance == Stance.STAND:
-		velocity.y = JUMP_VELOCITY
+
+	if _jump_buffer_timer > 0.0:
+		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+		if _coyote_timer > 0.0 and stance == Stance.STAND:
+			velocity.y = JUMP_VELOCITY
+			_coyote_timer = 0.0
+			_jump_buffer_timer = 0.0
 
 	move_and_slide()
 	var grounded: bool = is_on_floor()
 	if grounded and not _was_on_floor and _last_air_vy < -3.0:
 		camera_rig.add_landing_impulse(-_last_air_vy)
-		EventBus.footstep_emitted.emit(global_position, Game.SURFACE_ASPHALT, true, 0.95)
+		EventBus.footstep_emitted.emit(global_position, _probe_ground_surface(), true, 0.95)
 	_was_on_floor = grounded
 	if grounded:
 		_last_air_vy = 0.0
@@ -316,7 +332,23 @@ func _emit_footsteps(delta: float, h_speed: float) -> void:
 	if _step_accum >= stride:
 		_step_accum = 0.0
 		var intensity: float = clampf(h_speed / SPRINT_SPEED, 0.2, 1.0)
-		EventBus.footstep_emitted.emit(global_position, Game.SURFACE_ASPHALT, true, intensity)
+		EventBus.footstep_emitted.emit(global_position, _probe_ground_surface(), true, intensity)
+
+
+func _probe_ground_surface() -> StringName:
+	var world: World3D = get_world_3d()
+	if world == null:
+		return Game.SURFACE_SAND
+	var origin: Vector3 = global_position + Vector3(0.0, 0.35, 0.0)
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		origin, origin + Vector3(0.0, -0.85, 0.0), Game.MASK_WORLD_BLOCKERS
+	)
+	var hit: Dictionary = world.direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var col: Object = hit["collider"]
+		if col is Node and (col as Node).has_meta(&"surface"):
+			return (col as Node).get_meta(&"surface") as StringName
+	return Game.SURFACE_SAND
 
 
 func _update_weapon_and_actions(delta: float) -> void:

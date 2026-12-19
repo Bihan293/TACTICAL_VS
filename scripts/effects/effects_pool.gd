@@ -13,9 +13,12 @@ var _explosion_pool: ObjectPool
 var _shockwave_pool: ObjectPool
 var _smoke_pool: ObjectPool
 var _spark_pool: ObjectPool
+var _scorch_pool: ObjectPool
 var _muzzle_flash: Node3D
 var _muzzle_light: OmniLight3D
+var _blast_light: OmniLight3D
 var _muzzle_timer: float = 0.0
+var _blast_light_timer: float = 0.0
 var _decal_tex: ImageTexture
 var _smoke_tex: ImageTexture
 var _blood_tex: ImageTexture
@@ -42,6 +45,7 @@ func _ready() -> void:
 	_shockwave_pool = _create_pool("ShockwavePool", Game.MAX_POOL_SHOCKWAVES, _make_shockwave_node)
 	_smoke_pool = _create_pool("SmokePool", Game.MAX_POOL_SMOKE, _make_smoke_node)
 	_spark_pool = _create_pool("SparkPool", Game.MAX_POOL_SPARKS, _make_spark_node)
+	_scorch_pool = _create_pool("ScorchPool", 8, _make_scorch_node)
 	_build_muzzle_flash()
 	EventBus.bullet_impact.connect(_on_bullet_impact)
 	EventBus.explosion_occurred.connect(_on_explosion_occurred)
@@ -53,6 +57,12 @@ func _process(delta: float) -> void:
 		if _muzzle_timer <= 0.0:
 			_muzzle_flash.visible = false
 			_muzzle_light.visible = false
+	if _blast_light_timer > 0.0:
+		_blast_light_timer -= delta
+		if _blast_light_timer <= 0.0:
+			_blast_light.visible = false
+		else:
+			_blast_light.light_energy = 7.5 * (_blast_light_timer / 0.24)
 	_tick_bursts(delta)
 	_tick_casings(delta)
 	_tick_explosions(delta)
@@ -77,6 +87,18 @@ func spawn_muzzle_flash(world_pos: Vector3, scale_val: float = 1.0) -> void:
 		_muzzle_light.light_energy = 3.8 * scale_val
 		_muzzle_light.visible = true
 	_muzzle_timer = 0.045
+
+
+func spawn_muzzle_smoke(world_pos: Vector3, forward: Vector3) -> void:
+	if _potato_mode:
+		return
+	_spawn_smoke_sprite(
+		world_pos + forward.normalized() * 0.14,
+		0.42,
+		0.48,
+		Color(0.82, 0.82, 0.78, 0.30),
+		0.55
+	)
 
 
 func spawn_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3) -> void:
@@ -132,6 +154,8 @@ func reset_effects() -> void:
 	_active_sparks.clear()
 	_muzzle_flash.visible = false
 	_muzzle_light.visible = false
+	_blast_light.visible = false
+	_blast_light_timer = 0.0
 	_impact_pool.release_all()
 	_decal_pool.release_all()
 	_casing_pool.release_all()
@@ -139,6 +163,7 @@ func reset_effects() -> void:
 	_shockwave_pool.release_all()
 	_smoke_pool.release_all()
 	_spark_pool.release_all()
+	_scorch_pool.release_all()
 	if _smoke_registry != null:
 		_smoke_registry.clear_all()
 
@@ -226,6 +251,15 @@ func _build_muzzle_flash() -> void:
 	_muzzle_light.visible = false
 	add_child(_muzzle_light)
 
+	_blast_light = OmniLight3D.new()
+	_blast_light.name = "BlastFlashLight"
+	_blast_light.light_color = Color(1.0, 0.64, 0.22)
+	_blast_light.light_energy = 7.5
+	_blast_light.omni_range = 20.0
+	_blast_light.shadow_enabled = false
+	_blast_light.visible = false
+	add_child(_blast_light)
+
 
 func _on_bullet_impact(pos: Vector3, normal: Vector3, surface: StringName) -> void:
 	var burst: Node3D = _impact_pool.acquire()
@@ -305,6 +339,19 @@ func _on_explosion_occurred(pos: Vector3, radius: float) -> void:
 		_active_shockwaves.append(
 			{"node": ring, "life": 0.48, "max_life": 0.48, "target_scale": radius * 1.65}
 		)
+
+	var scorch: Node3D = _scorch_pool.acquire()
+	if scorch != null:
+		var floor_y: float = MapConfigs.ground_height_at(pos.x, pos.z) + 0.028
+		scorch.global_position = Vector3(pos.x, floor_y, pos.z)
+		scorch.rotation = Vector3(deg_to_rad(-90.0), randf() * TAU, 0.0)
+		scorch.scale = Vector3.ONE * clampf(radius * 0.45, 2.2, 5.5)
+
+	if not _potato_mode:
+		_blast_light.global_position = pos + Vector3(0.0, 1.8, 0.0)
+		_blast_light.light_energy = 7.5
+		_blast_light.visible = true
+		_blast_light_timer = 0.24
 
 	var debris_n: int = maxi(4, int(round(12.0 * _particle_scale)))
 	for _i in range(debris_n):
@@ -499,6 +546,7 @@ func _make_decal_node() -> Node3D:
 	return mesh_inst
 
 
+
 func _make_casing_node() -> Node3D:
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
@@ -512,6 +560,7 @@ func _make_casing_node() -> Node3D:
 	mesh_inst.layers = Game.RENDER_EFFECTS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh_inst
+
 
 
 func _make_explosion_node() -> Node3D:
@@ -532,6 +581,7 @@ func _make_explosion_node() -> Node3D:
 	return mesh_inst
 
 
+
 func _make_shockwave_node() -> Node3D:
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	var torus: TorusMesh = TorusMesh.new()
@@ -548,6 +598,7 @@ func _make_shockwave_node() -> Node3D:
 	mesh_inst.layers = Game.RENDER_EFFECTS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh_inst
+
 
 
 func _make_smoke_node() -> Node3D:
@@ -571,5 +622,23 @@ func _make_spark_node() -> Node3D:
 	mat.albedo_color = Color(1.0, 0.88, 0.40, 0.96)
 	mesh_inst.material_override = mat
 	mesh_inst.layers = Game.RENDER_EFFECTS
+	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mesh_inst
+
+
+
+func _make_scorch_node() -> Node3D:
+	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	mesh_inst.mesh = quad
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = _decal_tex
+	mat.albedo_color = Color(0.08, 0.07, 0.06, 0.88)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh_inst.material_override = mat
+	mesh_inst.layers = Game.RENDER_DECALS
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh_inst

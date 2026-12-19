@@ -112,11 +112,16 @@ func _ready() -> void:
 		player,
 		weapon_system,
 		audio_director,
-		restart_match,
-		open_deploy_from_game,
-		open_loadout_screen,
-		return_to_menu,
-		_get_scoreboard_data
+		config,
+		{
+			"on_restart": restart_match,
+			"on_deploy": open_deploy_from_game,
+			"on_loadout": open_loadout_screen,
+			"on_menu": return_to_menu,
+			"on_settings": _apply_role_and_settings,
+			"scoreboard": _get_scoreboard_data,
+			"markers": _get_hud_markers_data,
+		}
 	)
 	hud.set_hud_scale(config.hud_scale)
 
@@ -144,6 +149,7 @@ func _ready() -> void:
 		battle_director,
 		spawn_system,
 		deploy_player,
+		resume_from_deploy,
 		open_loadout_screen,
 		return_to_menu
 	)
@@ -207,6 +213,18 @@ func open_deploy_from_game() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	deploy_screen.open_screen(_current_map_def, mid_match)
 	_set_flow(Game.AppFlow.DEPLOY)
+
+
+func resume_from_deploy() -> void:
+	if player.health.is_dead:
+		deploy_player()
+		return
+	loadout_screen.close()
+	hud.hide_end_panel()
+	if hud.touch_controls != null:
+		hud.touch_controls.reset_touch_state()
+	player.set_active_control(true)
+	_set_flow(Game.AppFlow.PLAYING)
 
 
 func open_loadout_screen() -> void:
@@ -403,6 +421,17 @@ func _get_scoreboard_data() -> Dictionary:
 	rows["blue_tickets"] = battle_director.blue_tickets
 	rows["red_tickets"] = battle_director.red_tickets
 	return rows
+
+
+func _get_hud_markers_data() -> Dictionary:
+	var sector_list: Array[Dictionary] = []
+	if battle_director != null:
+		for s in battle_director.sectors:
+			sector_list.append(s)
+	var ally_list: Array = []
+	if bot_director != null:
+		ally_list = bot_director.get_all_positions()["allies"] as Array
+	return {"sectors": sector_list, "allies": ally_list}
 
 
 func _make_projectile() -> Node3D:

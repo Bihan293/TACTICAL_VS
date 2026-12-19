@@ -345,6 +345,7 @@ func _on_preview_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and _dragging:
 		var d: InputEventScreenDrag = event as InputEventScreenDrag
 		_pivot.rotate_y(d.relative.x * 0.015)
+		_pivot.rotation.x = clampf(_pivot.rotation.x + d.relative.y * 0.008, -0.45, 0.55)
 		_auto_rot_pause = 2.2
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -354,6 +355,7 @@ func _on_preview_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		_pivot.rotate_y(mm.relative.x * 0.015)
+		_pivot.rotation.x = clampf(_pivot.rotation.x + mm.relative.y * 0.008, -0.45, 0.55)
 		_auto_rot_pause = 2.2
 
 

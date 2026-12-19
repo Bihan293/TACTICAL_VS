@@ -82,6 +82,7 @@ func _connect_events() -> void:
 	EventBus.explosion_occurred.connect(_on_explosion_occurred)
 	EventBus.reload_stage_sound.connect(_on_reload_stage_sound)
 	EventBus.dry_fire_triggered.connect(_on_dry_fire)
+	EventBus.sector_ownership_changed.connect(_on_sector_ownership_changed)
 
 
 func _on_weapon_fired(shooter: Node3D, muzzle_position: Vector3, _direction: Vector3) -> void:
@@ -109,9 +110,11 @@ func _on_bullet_impact(position: Vector3, _normal: Vector3, surface: StringName)
 
 func _on_hit_confirmed(is_kill: bool, is_headshot: bool) -> void:
 	if is_kill:
-		play_2d(&"kill_confirm", 0.0, 1.18 if is_headshot else 1.0)
+		play_2d(&"kill_confirm", 0.5, 1.24 if is_headshot else 1.0)
+		if is_headshot:
+			play_2d(&"impact_metal", -7.0, 1.75)
 		return
-	play_2d(&"hitmarker", -4.0, 1.25 if is_headshot else 1.0)
+	play_2d(&"hitmarker", -3.0 if is_headshot else -4.5, 1.38 if is_headshot else 1.0)
 
 
 func _on_projectile_passed_near(target: Node3D, intensity: float, _world_pos: Vector3) -> void:
@@ -122,13 +125,24 @@ func _on_projectile_passed_near(target: Node3D, intensity: float, _world_pos: Ve
 
 
 func _on_footstep_emitted(
-	position: Vector3, _surface: StringName, is_player: bool, intensity: float
+	position: Vector3, surface: StringName, is_player: bool, intensity: float
 ) -> void:
-	var vol: float = lerpf(-18.0, -7.0, clampf(intensity, 0.0, 1.0))
+	var pitch_base: float = 1.0
+	var vol_bias: float = 0.0
+	if surface == Game.SURFACE_METAL:
+		pitch_base = 1.24
+		vol_bias = 2.0
+	elif surface == Game.SURFACE_SAND:
+		pitch_base = 0.80
+		vol_bias = -2.5
+	elif surface == Game.SURFACE_WOOD:
+		pitch_base = 0.92
+	var vol: float = lerpf(-18.0, -6.5, clampf(intensity, 0.0, 1.0)) + vol_bias
+	var pitch: float = pitch_base * randf_range(0.88, 1.10)
 	if is_player:
-		play_2d(&"footstep", vol, randf_range(0.82, 1.12))
+		play_2d(&"footstep", vol, pitch)
 		return
-	play_3d(&"footstep", position, vol + 2.0, randf_range(0.82, 1.12))
+	play_3d(&"footstep", position, vol + 4.0, pitch)
 
 
 func _on_explosion_occurred(position: Vector3, _radius: float) -> void:
@@ -147,3 +161,14 @@ func _on_reload_stage_sound(stage: StringName) -> void:
 
 func _on_dry_fire() -> void:
 	play_2d(&"dry_fire", -4.0, 1.0)
+
+
+func _on_sector_ownership_changed(
+	_sector_id: String, owner: int, contested: bool, _progress: float
+) -> void:
+	if contested:
+		return
+	if owner == Game.SectorOwner.BLUE:
+		play_2d(&"kill_confirm", -4.0, 1.32)
+	elif owner == Game.SectorOwner.RED:
+		play_2d(&"dry_fire", -2.0, 0.65)

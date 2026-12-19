@@ -99,6 +99,7 @@ func setup(
 		bot.configure_identity(
 			ENEMY_NAMES[i % ENEMY_NAMES.size()], _role_short(role_i), slot, _smoke_registry
 		)
+		bot.set_separation_provider(_compute_peer_separation)
 		bot.setup(
 			sp["pos"] as Vector3,
 			role_i,
@@ -125,6 +126,7 @@ func setup(
 		ally.configure_identity(
 			ALLY_NAMES[j % ALLY_NAMES.size()], _role_short(arole), slot_a, _smoke_registry
 		)
+		ally.set_separation_provider(_compute_peer_separation)
 		ally.setup(
 			asp["pos"] as Vector3,
 			arole,
@@ -384,6 +386,21 @@ func _targets_for_team(asking_team: BotAgent.Team) -> Array[Node3D]:
 		if is_instance_valid(ally) and not ally.is_dead:
 			result.append(ally)
 	return result
+
+
+func _compute_peer_separation(asking: BotAgent) -> Vector3:
+	var pool: Array[BotAgent] = allies if asking.team == BotAgent.Team.ALLY else bots
+	var push: Vector3 = Vector3.ZERO
+	var my_pos: Vector3 = asking.global_position
+	for peer in pool:
+		if peer == asking or not is_instance_valid(peer) or peer.is_dead:
+			continue
+		var diff: Vector3 = my_pos - peer.global_position
+		diff.y = 0.0
+		var d_sq: float = diff.length_squared()
+		if d_sq > 0.01 and d_sq < 6.25:
+			push += diff.normalized() * (1.0 - sqrt(d_sq) / 2.5)
+	return push.limit_length(1.0)
 
 
 func _on_noise_emitted(pos: Vector3, loudness: float, source: Node3D) -> void:

@@ -22,25 +22,42 @@ var _audio: AudioDirector = null
 var _targets: Array[Node3D] = []
 var _near_missed: Array[Node3D] = []
 var _tracer: MeshInstance3D
+var _tracer_glow: MeshInstance3D
+var _visual_offset: Vector3 = Vector3.ZERO
+var _age: float = 0.0
 
 
 func _ready() -> void:
 	_tracer = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(0.032, 0.032, 2.2)
+	box.size = Vector3(0.018, 0.018, 2.3)
 	_tracer.mesh = box
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.90, 0.52, 0.96)
+	mat.albedo_color = Color(1.0, 0.96, 0.80, 0.98)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_tracer.material_override = mat
 	_tracer.layers = Game.RENDER_EFFECTS
 	_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_tracer)
 
+	_tracer_glow = MeshInstance3D.new()
+	var gbox: BoxMesh = BoxMesh.new()
+	gbox.size = Vector3(0.056, 0.056, 2.8)
+	_tracer_glow.mesh = gbox
+	var gmat: StandardMaterial3D = StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.albedo_color = Color(1.0, 0.68, 0.24, 0.42)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tracer_glow.material_override = gmat
+	_tracer_glow.layers = Game.RENDER_EFFECTS
+	_tracer_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tracer.add_child(_tracer_glow)
+
 
 func _physics_process(delta: float) -> void:
 	_life -= delta
+	_age += delta
 	if _life <= 0.0:
 		_finish()
 		return
@@ -62,6 +79,8 @@ func _physics_process(delta: float) -> void:
 	var hit: Dictionary = space.intersect_ray(query)
 	if hit.is_empty():
 		global_position = next_pos
+		var blend: float = clampf(1.0 - _age / 0.08, 0.0, 1.0)
+		_tracer.position = _visual_offset * blend
 		if _velocity.length_squared() > 0.1:
 			look_at(next_pos + _velocity, Vector3.UP)
 		return
@@ -80,7 +99,8 @@ func launch(
 	data: WeaponData,
 	show_tracer: bool,
 	shooter: Node3D,
-	potential_targets: Array[Node3D]
+	potential_targets: Array[Node3D],
+	visual_origin: Vector3 = Vector3.ZERO
 ) -> void:
 	global_position = origin
 	_velocity = direction.normalized() * data.muzzle_velocity
@@ -89,6 +109,7 @@ func launch(
 	_suppression = data.suppression_power
 	_gravity_scale = data.gravity_scale
 	_life = MAX_LIFETIME
+	_age = 0.0
 	_bounces = 0
 	_shooter = shooter
 	_targets = potential_targets
@@ -96,6 +117,12 @@ func launch(
 	_tracer.visible = show_tracer
 	if _velocity.length_squared() > 0.1:
 		look_at(origin + _velocity, Vector3.UP)
+	if visual_origin != Vector3.ZERO:
+		_visual_offset = global_transform.basis.inverse() * (visual_origin - origin)
+		_tracer.position = _visual_offset
+	else:
+		_visual_offset = Vector3.ZERO
+		_tracer.position = Vector3.ZERO
 
 
 func _handle_hit(hit: Dictionary) -> void:

@@ -100,7 +100,8 @@ func tick_weapon(delta: float, input: PlayerInput, player: PlayerController) -> 
 		player.is_sprinting_now,
 		player.speed_ratio,
 		input.look_delta,
-		player.wall_pullback
+		player.wall_pullback,
+		input.lean_axis
 	)
 
 
@@ -141,6 +142,14 @@ func equip_weapon_by_id(weapon_id: StringName) -> void:
 
 func get_current_weapon() -> WeaponData:
 	return _weapons[_current_index]
+
+
+func get_reload_state() -> Dictionary:
+	var prog: float = 0.0
+	if _is_reloading and not _weapons.is_empty():
+		var dur: float = maxf(_weapons[_current_index].reload_time, 0.1)
+		prog = clampf(1.0 - _reload_timer / dur, 0.0, 1.0)
+	return {"active": _is_reloading, "progress": prog}
 
 
 func equip_weapon(index: int) -> void:
@@ -217,10 +226,11 @@ func _try_fire(player: PlayerController) -> void:
 			for item in raw_targets:
 				if item is Node3D:
 					targets.append(item as Node3D)
-		proj.launch(shot_origin, dir, data, show_tracer, player, targets)
+		proj.launch(shot_origin, dir, data, show_tracer, player, targets, muzzle_pos)
 
 	if _effects != null:
 		_effects.spawn_muzzle_flash(muzzle_pos, 0.85 if data.is_pistol else 1.25)
+		_effects.spawn_muzzle_smoke(muzzle_pos, forward)
 		_effects.spawn_casing(
 			viewmodel.ejection_point.global_position,
 			cam.global_transform.basis.x,

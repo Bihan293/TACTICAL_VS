@@ -40,6 +40,7 @@ func _run() -> void:
 	_check_spawn_system(world, game_node, failures)
 	_check_smoke_los_and_respawn(world, failures)
 	_check_loadout_and_potato_mode(world, failures)
+	_check_vfx_and_ux_upgrades(world, failures)
 	_check_combat_and_restart(world, failures)
 	await process_frame
 
@@ -259,6 +260,49 @@ func _check_loadout_and_potato_mode(world: Node, failures: Array[String]) -> voi
 	world.call("_apply_role_and_settings")
 
 
+func _check_vfx_and_ux_upgrades(world: Node, failures: Array[String]) -> void:
+	var builder: Node = world.get("world_builder") as Node
+	for sid in ["A", "B", "C"]:
+		if builder.get_node_or_null("SectorRing_%s" % sid) == null:
+			failures.append("missing 3D sector capture ring SectorRing_%s" % sid)
+
+	var fx: Node = world.get("effects_pool") as Node
+	if fx.get("_scorch_pool") == null:
+		failures.append("effects_pool missing _scorch_pool")
+	fx.call("spawn_muzzle_smoke", Vector3.ZERO, Vector3.FORWARD)
+
+	var weapons: Node = world.get("weapon_system") as Node
+	var rld: Dictionary = weapons.call("get_reload_state") as Dictionary
+	if not rld.has("active") or not rld.has("progress"):
+		failures.append("get_reload_state missing keys")
+
+	var markers: Dictionary = world.call("_get_hud_markers_data") as Dictionary
+	if (markers["sectors"] as Array).size() != 3:
+		failures.append("expected 3 sector HUD markers")
+	if (markers["allies"] as Array).size() != 6:
+		failures.append("expected 6 ally HUD markers")
+
+	var player: Node3D = world.get("player") as Node3D
+	var before_pos: Vector3 = player.global_position
+	player.global_position += Vector3(2.0, 0.0, -1.5)
+	var mid_pos: Vector3 = player.global_position
+	world.call("open_deploy_from_game")
+	world.call("resume_from_deploy")
+	if player.global_position.distance_to(mid_pos) > 0.05:
+		failures.append("resume_from_deploy should keep live position instead of teleporting")
+	player.global_position = before_pos
+
+	var bot_dir: Node = world.get("bot_director") as Node
+	var bots: Array = bot_dir.get("bots") as Array
+	var sample_bot: Node3D = bots[0] as Node3D
+	player.set("stance", 2)
+	var prone_aim: Vector3 = sample_bot.call("_get_aim_point", player) as Vector3
+	player.set("stance", 0)
+	var stand_aim: Vector3 = sample_bot.call("_get_aim_point", player) as Vector3
+	if prone_aim.y >= stand_aim.y - 0.5:
+		failures.append("bot aim height did not adjust for prone vs stand")
+
+
 func _check_combat_and_restart(world: Node, failures: Array[String]) -> void:
 	var bot_dir: Node = world.get("bot_director") as Node
 	var player: Node3D = world.get("player") as Node3D
@@ -270,6 +314,10 @@ func _check_combat_and_restart(world: Node, failures: Array[String]) -> void:
 	)
 	if not killed or int(bot_dir.call("alive_count")) != 7:
 		failures.append("headshot kill did not reduce alive enemies to 7")
+	var hud: Node = world.get("hud") as Node
+	var feed: Array = hud.get("_killfeed_entries") as Array
+	if feed.is_empty():
+		failures.append("killfeed did not record kill event")
 
 	var sb_data: Dictionary = world.call("_get_scoreboard_data") as Dictionary
 	if (sb_data["blue"] as Array).size() != 7 or (sb_data["red"] as Array).size() != 8:

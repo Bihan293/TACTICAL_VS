@@ -13,12 +13,14 @@ var _bot_director: BotDirector
 var _battle_director: BattleDirector
 var _spawn_system: SpawnSystem
 var _on_deploy: Callable
+var _on_resume: Callable
 var _on_loadout: Callable
 var _on_menu: Callable
 var _root: Control
 var _overlay: Control
 var _spawn_lbl: Label
 var _deploy_btn: Button
+var _resume_btn: Button
 var _font: Font
 var _is_mid_match: bool = false
 
@@ -53,6 +55,7 @@ func setup(
 	battle_director: BattleDirector,
 	spawn_system: SpawnSystem,
 	on_deploy: Callable,
+	on_resume: Callable,
 	on_loadout: Callable,
 	on_menu: Callable
 ) -> void:
@@ -62,6 +65,7 @@ func setup(
 	_battle_director = battle_director
 	_spawn_system = spawn_system
 	_on_deploy = on_deploy
+	_on_resume = on_resume
 	_on_loadout = on_loadout
 	_on_menu = on_menu
 
@@ -69,7 +73,8 @@ func setup(
 func open_screen(map_def: Dictionary, mid_match: bool) -> void:
 	_map_def = map_def
 	_is_mid_match = mid_match
-	_deploy_btn.text = "RESUME" if mid_match else "DEPLOY"
+	_deploy_btn.text = "REDEPLOY" if mid_match else "DEPLOY"
+	_resume_btn.visible = mid_match
 	_ensure_valid_selection()
 	_refresh_status()
 	visible = true
@@ -108,7 +113,12 @@ func _build_bottom_bar() -> void:
 	_spawn_lbl.modulate = Color(0.86, 0.96, 0.84)
 	row.add_child(_spawn_lbl)
 
-	_deploy_btn = _make_btn("DEPLOY", Color(0.22, 0.54, 0.24), 190)
+	_resume_btn = _make_btn("RESUME", Color(0.20, 0.34, 0.42), 140)
+	_resume_btn.visible = false
+	_resume_btn.pressed.connect(func() -> void: _call_cb(_on_resume))
+	row.add_child(_resume_btn)
+
+	_deploy_btn = _make_btn("DEPLOY", Color(0.22, 0.54, 0.24), 170)
 	_deploy_btn.pressed.connect(func() -> void: _call_cb(_on_deploy))
 	row.add_child(_deploy_btn)
 

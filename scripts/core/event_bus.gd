@@ -41,3 +41,13 @@ signal loadout_requested
 signal scoreboard_toggled
 signal tickets_updated(blue_tickets: int, red_tickets: int)
 signal sector_ownership_changed(sector_id: String, owner: int, contested: bool, progress: float)
+signal kill_feed_emitted(
+	killer_name: String,
+	victim_name: String,
+	weapon_tag: String,
+	is_headshot: bool,
+	killer_is_blue: bool
+)
+signal player_sector_updated(
+	in_sector: bool, sector_id: String, label: String, progress: float, owner: int, contested: bool
+)

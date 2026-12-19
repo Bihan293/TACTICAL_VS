@@ -23,6 +23,7 @@ var _crouch_blend: float = 0.0
 var _flash_timer: float = 0.0
 var _death_blend: float = 0.0
 var _stagger: float = 0.0
+var _recoil_kick: float = 0.0
 var _is_dead: bool = false
 
 
@@ -72,6 +73,7 @@ func build(is_enemy: bool, is_leader: bool, cast_shadow: bool = true) -> void:
 
 
 func trigger_flash() -> void:
+	_recoil_kick = 1.0
 	if _flash != null:
 		_flash.visible = true
 		_flash.scale = Vector3.ONE * randf_range(0.75, 1.35)
@@ -104,6 +106,7 @@ func update_pose(delta: float, h_speed: float, want_crouch: bool) -> void:
 		return
 
 	_stagger = maxf(0.0, _stagger - delta * 5.0)
+	_recoil_kick = maxf(0.0, _recoil_kick - delta * 9.0)
 	var c_target: float = 1.0 if want_crouch else 0.0
 	_crouch_blend = lerpf(_crouch_blend, c_target, clampf(delta * 8.0, 0.0, 1.0))
 
@@ -123,8 +126,15 @@ func update_pose(delta: float, h_speed: float, want_crouch: bool) -> void:
 
 	if _pelvis != null:
 		_pelvis.position.y = lerpf(_pelvis_rest_y, _pelvis_rest_y - 0.30, _crouch_blend)
+	if muzzle_point != null:
+		muzzle_point.position.y = lerpf(1.32, 0.96, _crouch_blend)
 	if _spine != null:
-		_spine.rotation.x = _spine_rest_rx + lerpf(0.0, 0.14, _crouch_blend) - _stagger * 0.25
+		_spine.rotation.x = (
+			_spine_rest_rx
+			+ lerpf(0.0, 0.14, _crouch_blend)
+			- _stagger * 0.25
+			- _recoil_kick * 0.08
+		)
 
 
 func _pick_model_path(is_enemy: bool, is_leader: bool) -> String:

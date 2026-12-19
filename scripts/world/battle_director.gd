@@ -200,6 +200,7 @@ func _tick_sectors(dt: float) -> void:
 		return
 	var blue_owned: int = 0
 	var red_owned: int = 0
+	var player_sec_hit: bool = false
 	var parts: PackedStringArray = PackedStringArray()
 	for s in sectors:
 		var sid: String = str(s["id"])
@@ -236,12 +237,20 @@ func _tick_sectors(dt: float) -> void:
 			parts.append("[%s:R]" % sid)
 		else:
 			parts.append("%s:%d%%" % [sid, int(round(absf(prog) * 100.0))])
+		if _player != null and not _player.health.is_dead:
+			if _player.global_position.distance_to(pos) <= rad:
+				player_sec_hit = true
+				EventBus.player_sector_updated.emit(
+					true, sid, str(s["label"]), prog, new_owner, contested
+				)
 		if new_owner != prev_owner or contested != prev_contested:
 			if _world_builder != null:
 				_world_builder.set_sector_flag_owner(sid, new_owner, contested)
 			EventBus.sector_ownership_changed.emit(sid, new_owner, contested, prog)
 			_bot_director.set_sector_objectives(sectors)
 
+	if not player_sec_hit:
+		EventBus.player_sector_updated.emit(false, "", "", 0.0, Game.SectorOwner.NEUTRAL, false)
 	EventBus.sector_status_updated.emit(" ".join(parts), blue_owned, sectors.size())
 	_tick_ticket_bleed(dt, blue_owned, red_owned)
 
@@ -329,7 +338,8 @@ func _on_actor_died(actor: Node3D, killer: Node3D) -> void:
 		kb.score += 50
 
 	if actor is BotAgent:
-		var assisters: Array[Node3D] = (actor as BotAgent).consume_recent_assisters(killer)
+		var victim_bot: BotAgent = actor as BotAgent
+		var assisters: Array[Node3D] = victim_bot.consume_recent_assisters(killer)
 		for ast in assisters:
 			if ast == _player:
 				assists += 1
@@ -338,6 +348,9 @@ func _on_actor_died(actor: Node3D, killer: Node3D) -> void:
 				var ab: BotAgent = ast as BotAgent
 				ab.assists += 1
 				ab.score += 25
+		_emit_kill_feed(killer, victim_bot.display_name, victim_bot.last_killed_by_headshot)
+	elif actor == _player:
+		_emit_kill_feed(killer, "YOU", false)
 
 	if actor == _player:
 		deaths += 1
@@ -364,6 +377,25 @@ func _on_actor_died(actor: Node3D, killer: Node3D) -> void:
 			EventBus.tickets_updated.emit(blue_tickets, red_tickets)
 			return
 		_check_ticket_victory()
+
+
+func _emit_kill_feed(killer: Node3D, victim_name: String, is_headshot: bool) -> void:
+	var k_name: String = "BLAST"
+	var w_tag: String = "FRAG"
+	var k_blue: bool = false
+	if killer == _player:
+		k_name = "YOU"
+		k_blue = true
+		if _player != null and _player.weapon_system != null:
+			var cur_w: WeaponData = _player.weapon_system.call("get_current_weapon") as WeaponData
+			if cur_w != null:
+				w_tag = cur_w.display_name.split(" ")[0]
+	elif killer is BotAgent:
+		var kb: BotAgent = killer as BotAgent
+		k_name = kb.display_name
+		w_tag = kb.get_weapon_tag()
+		k_blue = kb.team == BotAgent.Team.ALLY
+	EventBus.kill_feed_emitted.emit(k_name, victim_name, w_tag, is_headshot, k_blue)
 
 
 func _check_ticket_victory() -> void:

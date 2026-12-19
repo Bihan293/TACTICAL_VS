@@ -22,6 +22,8 @@ var _sway_pos: Vector2 = Vector2.ZERO
 var _kick_z: float = 0.0
 var _kick_pitch: float = 0.0
 var _walk_time: float = 0.0
+var _breath_time: float = 0.0
+var _lean_cant: float = 0.0
 var _reload_progress: float = 0.0
 var _is_reloading: bool = false
 var _draw_timer: float = 0.0
@@ -103,11 +105,14 @@ func update_motion(
 	sprinting: bool,
 	speed_ratio: float,
 	look_delta: Vector2,
-	wall_pullback: float = 0.0
+	wall_pullback: float = 0.0,
+	lean_axis: float = 0.0
 ) -> void:
 	_kick_z = lerpf(_kick_z, 0.0, clampf(delta * 17.0, 0.0, 1.0))
 	_kick_pitch = lerpf(_kick_pitch, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 	_draw_timer = maxf(0.0, _draw_timer - delta)
+	_breath_time += delta * 1.4
+	_lean_cant = lerpf(_lean_cant, lean_axis, clampf(delta * 11.0, 0.0, 1.0))
 
 	var target_sway: Vector2 = Vector2(
 		clampf(-look_delta.x * 0.40, -0.022, 0.022), clampf(look_delta.y * 0.40, -0.022, 0.022)
@@ -115,13 +120,16 @@ func update_motion(
 	_sway_pos = _sway_pos.lerp(target_sway, clampf(delta * 11.0, 0.0, 1.0))
 
 	_walk_time += delta * (6.6 + speed_ratio * 6.0)
-	var bob_amp: float = lerpf(0.011, 0.0016, ads_factor) * speed_ratio
+	var bob_amp: float = lerpf(0.012, 0.0014, ads_factor) * speed_ratio
 	var bob_x: float = cos(_walk_time * 0.5) * bob_amp
-	var bob_y: float = absf(sin(_walk_time * 0.5)) * bob_amp * 1.15
+	var bob_y: float = absf(sin(_walk_time * 0.5)) * bob_amp * 1.2
+	var breath_x: float = sin(_breath_time) * lerpf(0.0018, 0.0005, ads_factor)
+	var breath_y: float = cos(_breath_time * 2.0) * lerpf(0.0015, 0.0004, ads_factor)
 
 	var hip_pos: Vector3 = HIP_POS_PISTOL if _is_pistol else HIP_POS_RIFLE
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, ads_factor)
-	var base_rot: Vector3 = Vector3.ZERO
+	base_pos.x += _lean_cant * lerpf(0.025, 0.008, ads_factor)
+	var base_rot: Vector3 = Vector3(0.0, 0.0, -_lean_cant * deg_to_rad(10.5))
 	if sprinting and not _is_reloading:
 		base_pos = base_pos.lerp(SPRINT_POS, 0.88)
 		base_rot = Vector3(deg_to_rad(-16.0), deg_to_rad(30.0), deg_to_rad(-10.0))
@@ -134,8 +142,8 @@ func update_motion(
 	var reload_roll: float = 0.0
 	if _is_reloading:
 		var arch: float = sin(_reload_progress * PI)
-		reload_dip = -0.11 * arch
-		reload_roll = deg_to_rad(26.0) * arch
+		reload_dip = -0.12 * arch
+		reload_roll = deg_to_rad(28.0) * arch
 		_animate_left_arm()
 	elif _left_arm != null:
 		_left_arm.position = Vector3.ZERO
@@ -143,7 +151,11 @@ func update_motion(
 	var draw_dip: float = (_draw_timer / 0.24) * -0.16
 	var target_pos: Vector3 = (
 		base_pos
-		+ Vector3(_sway_pos.x + bob_x, _sway_pos.y - bob_y + reload_dip + draw_dip, _kick_z)
+		+ Vector3(
+			_sway_pos.x + bob_x + breath_x,
+			_sway_pos.y - bob_y + breath_y + reload_dip + draw_dip,
+			_kick_z
+		)
 	)
 	var target_rot: Vector3 = base_rot + Vector3(_kick_pitch, 0.0, reload_roll)
 	_gun_root.position = _gun_root.position.lerp(target_pos, clampf(delta * 20.0, 0.0, 1.0))
