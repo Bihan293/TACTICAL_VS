@@ -1,35 +1,40 @@
 class_name BotDirector
 extends Node3D
 
-## Spawns Blue & Red GLB squads using fair SpawnSystem cover pools, staggers
-## AI ticks across frames, continuously respawns dead bots in timed waves on
-## HQ / uncontested owned sectors, directs bots to capture/defend sectors,
-## and feeds live K/D/A scoreboard rows.
+## Scales smoothly to 32v32 (64 total soldiers) on mobile GPUs:
+## - Hero GLB LOD pool: only closest MatchConfig.hero_bot_budget() bots mount
+##   full 17-node GLBs; remaining soldiers render as ~80-tri articulated proxies
+## - Distance-tiered AI tick throttling (5 Hz / 2.5 Hz / 1.25 Hz)
+## - O(N) 16m spatial hash grid for peer separation + cached target arrays
+## - 4-bot fireteams assigned organically across all 5 valley sectors (A-E)
+## - Staggered respawn waves (max 4/tick) to eliminate frame spikes
 
 const WAVE_CHECK_INTERVAL: float = 1.0
+const MAX_RESPAWNS_PER_WAVE: int = 4
 const BOT_RESPAWN_DELAY: float = 6.5
-const MIN_BOT_SPAWN_ENEMY_DIST: float = 20.0
+const MIN_BOT_SPAWN_ENEMY_DIST: float = 24.0
+const LOD_UPDATE_INTERVAL: float = 0.50
+const GRID_CELL_SIZE: float = 16.0
 
 const ALLY_NAMES: PackedStringArray = [
-	"ALPHA-1", "ALPHA-2", "BRAVO-1", "BRAVO-2", "CHARLIE-1", "CHARLIE-2"
+	"ALPHA-1", "ALPHA-2", "ALPHA-3", "ALPHA-4",
+	"BRAVO-1", "BRAVO-2", "BRAVO-3", "BRAVO-4",
+	"CHARLIE-1", "CHARLIE-2", "CHARLIE-3", "CHARLIE-4",
+	"DELTA-1", "DELTA-2", "DELTA-3", "DELTA-4",
+	"ECHO-1", "ECHO-2", "ECHO-3", "ECHO-4",
+	"FOXTROT-1", "FOXTROT-2", "FOXTROT-3", "FOXTROT-4",
+	"GOLF-1", "GOLF-2", "GOLF-3", "GOLF-4",
+	"HOTEL-1", "HOTEL-2", "HOTEL-3", "HOTEL-4",
 ]
 const ENEMY_NAMES: PackedStringArray = [
-	"VIPER-1",
-	"VIPER-2",
-	"VIPER-3",
-	"VIPER-4",
-	"GHOST-1",
-	"GHOST-2",
-	"GHOST-3",
-	"GHOST-4",
-	"KESTREL-1",
-	"KESTREL-2",
-	"KESTREL-3",
-	"KESTREL-4",
-	"RAVEN-1",
-	"RAVEN-2",
-	"RAVEN-3",
-	"RAVEN-4",
+	"VIPER-1", "VIPER-2", "VIPER-3", "VIPER-4",
+	"GHOST-1", "GHOST-2", "GHOST-3", "GHOST-4",
+	"KESTREL-1", "KESTREL-2", "KESTREL-3", "KESTREL-4",
+	"RAVEN-1", "RAVEN-2", "RAVEN-3", "RAVEN-4",
+	"COBRA-1", "COBRA-2", "COBRA-3", "COBRA-4",
+	"JACKAL-1", "JACKAL-2", "JACKAL-3", "JACKAL-4",
+	"WOLF-1", "WOLF-2", "WOLF-3", "WOLF-4",
+	"HAWK-1", "HAWK-2", "HAWK-3", "HAWK-4",
 ]
 
 var bots: Array[BotAgent] = []
@@ -42,23 +47,44 @@ var _projectile_pool: ObjectPool
 var _smoke_registry: SmokeRegistry
 var _spawn_system: SpawnSystem
 var _map_def: Dictionary = {}
+var _hero_budget: int = 14
 var _sector_states_provider: Callable
 var _can_respawn_provider: Callable
 var _callout_cooldown: float = 0.0
+var _kill_radio_cooldown: float = 0.0
 var _wave_timer: float = 0.0
 var _objective_timer: float = 0.0
+var _lod_timer: float = 0.0
+var _grid_timer: float = 0.0
 var _cached_sectors: Array[Dictionary] = []
+var _cached_blue_targets: Array[Node3D] = []
+var _cached_red_targets: Array[Node3D] = []
+var _ally_grid: Dictionary = {}
+var _enemy_grid: Dictionary = {}
 
 
 func _process(delta: float) -> void:
-	if _callout_cooldown > 0.0:
-		_callout_cooldown = maxf(0.0, _callout_cooldown - delta)
+	_callout_cooldown = maxf(0.0, _callout_cooldown - delta)
+	_kill_radio_cooldown = maxf(0.0, _kill_radio_cooldown - delta)
+	_rebuild_target_caches()
+
+	_grid_timer += delta
+	if _grid_timer >= 0.20:
+		_grid_timer = 0.0
+		_rebuild_spatial_grids()
+
+	_lod_timer += delta
+	if _lod_timer >= LOD_UPDATE_INTERVAL:
+		_lod_timer = 0.0
+		_refresh_hero_lod_and_ai_tiers()
+
 	_wave_timer += delta
 	if _wave_timer >= WAVE_CHECK_INTERVAL:
 		_wave_timer = 0.0
 		_process_respawn_wave()
+
 	_objective_timer += delta
-	if _objective_timer >= 2.2:
+	if _objective_timer >= 2.6:
 		_objective_timer = 0.0
 		_refresh_squad_objectives()
 
@@ -78,6 +104,7 @@ func setup(
 	_smoke_registry = smoke_registry
 	_spawn_system = spawn_system
 	_map_def = map_def
+	_hero_budget = config.hero_bot_budget()
 	_clear_all()
 
 	var use_shadows: bool = config.shadows_enabled()
@@ -89,7 +116,7 @@ func setup(
 	var blue_pool: Array = pools.get("blue_hq", []) as Array
 
 	for i in range(config.enemy_count):
-		var sp: Dictionary = _fallback_pool_entry(red_pool, i, Vector3(0.0, 0.08, -72.0), PI)
+		var sp: Dictionary = _fallback_pool_entry(red_pool, i, Vector3(0.0, 2.1, -198.0), PI)
 		var role_i: BotAgent.Role = _role_for_index(i)
 		var bot: BotAgent = BotAgent.new()
 		bot.name = "EnemyBot_%d" % i
@@ -112,10 +139,8 @@ func setup(
 		bots.append(bot)
 
 	for j in range(config.ally_count):
-		var asp: Dictionary = _fallback_pool_entry(blue_pool, j, Vector3(0.0, 0.08, 72.0), 0.0)
-		var arole: BotAgent.Role = (
-			BotAgent.Role.AUTORIFLE if (j % 2) == 1 else BotAgent.Role.RIFLEMAN
-		)
+		var asp: Dictionary = _fallback_pool_entry(blue_pool, j, Vector3(0.0, 2.1, 198.0), 0.0)
+		var arole: BotAgent.Role = _role_for_index(j)
 		var ally: BotAgent = BotAgent.new()
 		ally.name = "AllyBot_%d" % j
 		ally.configure_difficulty(1.0, 1.0, use_shadows)
@@ -138,10 +163,19 @@ func setup(
 		)
 		allies.append(ally)
 
+	_rebuild_target_caches()
+	_rebuild_spatial_grids()
+	_refresh_hero_lod_and_ai_tiers()
+
 	if not EventBus.noise_emitted.is_connected(_on_noise_emitted):
 		EventBus.noise_emitted.connect(_on_noise_emitted)
 	if not EventBus.actor_died.is_connected(_on_actor_died):
 		EventBus.actor_died.connect(_on_actor_died)
+
+
+func set_hero_budget(budget: int) -> void:
+	_hero_budget = maxi(2, budget)
+	_refresh_hero_lod_and_ai_tiers()
 
 
 func bind_battle_hooks(sector_states_cb: Callable, can_respawn_cb: Callable) -> void:
@@ -162,6 +196,8 @@ func reset_squad(clear_stats: bool = true) -> void:
 		if is_instance_valid(ally):
 			ally.reset_bot(clear_stats)
 	_refresh_squad_objectives()
+	_rebuild_target_caches()
+	_refresh_hero_lod_and_ai_tiers()
 
 
 func respawn_enemies_only() -> void:
@@ -197,11 +233,7 @@ func total_count() -> int:
 
 
 func get_alive_targets() -> Array[Node3D]:
-	var result: Array[Node3D] = []
-	for bot in bots:
-		if is_instance_valid(bot) and not bot.is_dead:
-			result.append(bot)
-	return result
+	return _cached_red_targets
 
 
 func get_all_positions() -> Dictionary:
@@ -228,6 +260,68 @@ func get_scoreboard_rows(player_row: Dictionary) -> Dictionary:
 	blue.sort_custom(_sort_rows)
 	red.sort_custom(_sort_rows)
 	return {"blue": blue, "red": red}
+
+
+func _rebuild_target_caches() -> void:
+	_cached_red_targets.clear()
+	for bot in bots:
+		if is_instance_valid(bot) and not bot.is_dead:
+			_cached_red_targets.append(bot)
+	_cached_blue_targets.clear()
+	if _player_ref != null and is_instance_valid(_player_ref) and not _player_ref.health.is_dead:
+		_cached_blue_targets.append(_player_ref)
+	for ally in allies:
+		if is_instance_valid(ally) and not ally.is_dead:
+			_cached_blue_targets.append(ally)
+
+
+func _rebuild_spatial_grids() -> void:
+	_ally_grid.clear()
+	for a in allies:
+		if is_instance_valid(a) and not a.is_dead:
+			var k: Vector2i = _cell_key(a.global_position)
+			if not _ally_grid.has(k):
+				_ally_grid[k] = []
+			(_ally_grid[k] as Array).append(a)
+	_enemy_grid.clear()
+	for b in bots:
+		if is_instance_valid(b) and not b.is_dead:
+			var ke: Vector2i = _cell_key(b.global_position)
+			if not _enemy_grid.has(ke):
+				_enemy_grid[ke] = []
+			(_enemy_grid[ke] as Array).append(b)
+
+
+func _cell_key(pos: Vector3) -> Vector2i:
+	return Vector2i(int(floor(pos.x / GRID_CELL_SIZE)), int(floor(pos.z / GRID_CELL_SIZE)))
+
+
+func _refresh_hero_lod_and_ai_tiers() -> void:
+	var cam_pos: Vector3 = _player_ref.global_position if _player_ref != null else Vector3.ZERO
+	var ranked: Array[Dictionary] = []
+	for bot in bots:
+		if is_instance_valid(bot):
+			var d_sq: float = cam_pos.distance_squared_to(bot.global_position)
+			bot.set_ai_lod_dist(d_sq)
+			if not bot.is_dead:
+				ranked.append({"bot": bot, "d_sq": d_sq})
+			else:
+				bot.set_hero_lod(false)
+	for ally in allies:
+		if is_instance_valid(ally):
+			var ad_sq: float = cam_pos.distance_squared_to(ally.global_position)
+			ally.set_ai_lod_dist(ad_sq)
+			if not ally.is_dead:
+				ranked.append({"bot": ally, "d_sq": ad_sq})
+			else:
+				ally.set_hero_lod(false)
+	ranked.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return float(a["d_sq"]) < float(b["d_sq"])
+	)
+	for idx in range(ranked.size()):
+		var b_ref: BotAgent = ranked[idx]["bot"] as BotAgent
+		var within_dist: bool = float(ranked[idx]["d_sq"]) < 9025.0
+		b_ref.set_hero_lod(idx < _hero_budget and within_dist)
 
 
 func _row_for_bot(bot: BotAgent) -> Dictionary:
@@ -260,14 +354,21 @@ func _process_respawn_wave() -> void:
 	if _can_respawn_provider.is_valid():
 		blue_ok = bool(_can_respawn_provider.call(Game.SectorOwner.BLUE))
 		red_ok = bool(_can_respawn_provider.call(Game.SectorOwner.RED))
+	var spawned: int = 0
 	if red_ok:
 		for bot in bots:
+			if spawned >= MAX_RESPAWNS_PER_WAVE:
+				break
 			if is_instance_valid(bot) and bot.is_dead and bot.dead_time >= BOT_RESPAWN_DELAY:
 				_respawn_single_bot(bot)
+				spawned += 1
 	if blue_ok:
 		for ally in allies:
+			if spawned >= MAX_RESPAWNS_PER_WAVE:
+				break
 			if is_instance_valid(ally) and ally.is_dead and ally.dead_time >= BOT_RESPAWN_DELAY:
 				_respawn_single_bot(ally)
+				spawned += 1
 
 
 func _respawn_single_bot(bot: BotAgent) -> Vector3:
@@ -283,7 +384,6 @@ func _respawn_single_bot(bot: BotAgent) -> Vector3:
 			team_owner, _map_def, sector_states
 		)
 		if valid_nodes.size() > 1:
-			# Prefer forward captured uncontested sectors 65% of the time
 			node_id = valid_nodes[1 + (randi() % (valid_nodes.size() - 1))]
 			if randf() < 0.35:
 				node_id = valid_nodes[0]
@@ -315,32 +415,41 @@ func _refresh_squad_objectives() -> void:
 			blue_targets.append(pos)
 		if owner != Game.SectorOwner.RED or contested:
 			red_targets.append(pos)
-	var fallback_pt: Vector3 = (
-		(_cached_sectors[1]["pos"] as Vector3) if _cached_sectors.size() > 1 else Vector3.ZERO
-	)
+	var mid_idx: int = mini(1, _cached_sectors.size() - 1)
+	var fallback_pt: Vector3 = _cached_sectors[mid_idx]["pos"] as Vector3
 	if blue_targets.is_empty():
 		blue_targets.append(fallback_pt)
 	if red_targets.is_empty():
 		red_targets.append(fallback_pt)
+	# Spread 4-bot fireteams organically across all 5 valley sectors
 	for i in range(allies.size()):
 		var ally: BotAgent = allies[i]
 		if is_instance_valid(ally):
-			var base_p: Vector3 = blue_targets[i % blue_targets.size()]
-			var ang: float = float(i) * 2.1
-			ally.set_objective_goal(base_p + Vector3(cos(ang) * 4.5, 0.0, sin(ang) * 4.5))
+			var sq: int = i / 4
+			var base_p: Vector3 = blue_targets[sq % blue_targets.size()]
+			var ang: float = float(i) * 1.9 + float(sq) * 0.6
+			var rad: float = 5.5 + float(i % 4) * 2.2
+			ally.set_objective_goal(base_p + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad))
 	for j in range(bots.size()):
 		var enemy: BotAgent = bots[j]
 		if is_instance_valid(enemy):
-			var ebase: Vector3 = red_targets[j % red_targets.size()]
-			var eang: float = float(j) * 2.1 + 0.7
-			enemy.set_objective_goal(ebase + Vector3(cos(eang) * 4.5, 0.0, sin(eang) * 4.5))
+			var esq: int = j / 4
+			var ebase: Vector3 = red_targets[esq % red_targets.size()]
+			var eang: float = float(j) * 1.9 + 0.8 + float(esq) * 0.6
+			var erad: float = 5.5 + float(j % 4) * 2.2
+			enemy.set_objective_goal(ebase + Vector3(cos(eang) * erad, 0.0, sin(eang) * erad))
 
 
 func _clear_all() -> void:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	bots.clear()
 	allies.clear()
+	_cached_blue_targets.clear()
+	_cached_red_targets.clear()
+	_ally_grid.clear()
+	_enemy_grid.clear()
 
 
 func _fallback_pool_entry(
@@ -374,51 +483,52 @@ func _role_short(r: BotAgent.Role) -> String:
 
 
 func _targets_for_team(asking_team: BotAgent.Team) -> Array[Node3D]:
-	var result: Array[Node3D] = []
-	if asking_team == BotAgent.Team.ALLY:
-		for enemy in bots:
-			if is_instance_valid(enemy) and not enemy.is_dead:
-				result.append(enemy)
-		return result
-	if _player_ref != null and is_instance_valid(_player_ref) and not _player_ref.health.is_dead:
-		result.append(_player_ref)
-	for ally in allies:
-		if is_instance_valid(ally) and not ally.is_dead:
-			result.append(ally)
-	return result
+	return _cached_red_targets if asking_team == BotAgent.Team.ALLY else _cached_blue_targets
 
 
 func _compute_peer_separation(asking: BotAgent) -> Vector3:
-	var pool: Array[BotAgent] = allies if asking.team == BotAgent.Team.ALLY else bots
+	var grid: Dictionary = _ally_grid if asking.team == BotAgent.Team.ALLY else _enemy_grid
+	var ck: Vector2i = _cell_key(asking.global_position)
 	var push: Vector3 = Vector3.ZERO
 	var my_pos: Vector3 = asking.global_position
-	for peer in pool:
-		if peer == asking or not is_instance_valid(peer) or peer.is_dead:
-			continue
-		var diff: Vector3 = my_pos - peer.global_position
-		diff.y = 0.0
-		var d_sq: float = diff.length_squared()
-		if d_sq > 0.01 and d_sq < 6.25:
-			push += diff.normalized() * (1.0 - sqrt(d_sq) / 2.5)
+	var checked: int = 0
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			var key: Vector2i = Vector2i(ck.x + ox, ck.y + oz)
+			if not grid.has(key):
+				continue
+			for peer in grid[key] as Array:
+				if peer == asking or not is_instance_valid(peer) or (peer as BotAgent).is_dead:
+					continue
+				checked += 1
+				var diff: Vector3 = my_pos - (peer as BotAgent).global_position
+				diff.y = 0.0
+				var d_sq: float = diff.length_squared()
+				if d_sq > 0.01 and d_sq < 6.25:
+					push += diff.normalized() * (1.0 - sqrt(d_sq) / 2.5)
+				if checked >= 10:
+					return push.limit_length(1.0)
 	return push.limit_length(1.0)
 
 
 func _on_noise_emitted(pos: Vector3, loudness: float, source: Node3D) -> void:
 	if source == null or not source.is_in_group(Game.GROUP_PLAYER):
 		return
+	var l_sq: float = loudness * loudness
 	for bot in bots:
 		if not is_instance_valid(bot) or bot.is_dead:
 			continue
-		if bot.global_position.distance_to(pos) <= loudness:
+		if bot.global_position.distance_squared_to(pos) <= l_sq:
 			bot.notify_alert(pos)
 	if _callout_cooldown <= 0.0 and alive_count() > 0:
-		_callout_cooldown = 10.0
-		EventBus.radio_callout_emitted.emit("Squad: contact engaged, pushing ridge!")
+		_callout_cooldown = 14.0
+		EventBus.radio_callout_emitted.emit("Squad: contact engaged, advancing!")
 
 
 func _on_actor_died(actor: Node3D, _killer: Node3D) -> void:
-	if actor == null:
+	if actor == null or _kill_radio_cooldown > 0.0:
 		return
+	_kill_radio_cooldown = 4.5
 	if actor.is_in_group(Game.GROUP_ENEMY):
 		EventBus.radio_callout_emitted.emit("Hostile down! (%d active)" % alive_count())
 	elif actor.is_in_group(Game.GROUP_ALLY):

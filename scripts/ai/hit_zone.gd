@@ -31,6 +31,6 @@ func is_head_zone() -> bool:
 
 
 func apply_hitbox_damage(amount: float, hit_pos: Vector3, killer: Node3D) -> bool:
-	if owner_actor == null or not owner_actor.has_method("apply_damage"):
+	if owner_actor == null or owner_actor == killer or not owner_actor.has_method("apply_damage"):
 		return false
 	return bool(owner_actor.call("apply_damage", amount, hit_pos, killer, is_head))

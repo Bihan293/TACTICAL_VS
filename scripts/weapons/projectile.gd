@@ -131,6 +131,9 @@ func _handle_hit(hit: Dictionary) -> void:
 	var hit_normal: Vector3 = hit["normal"] as Vector3
 
 	if collider != null and collider.has_method("apply_hitbox_damage"):
+		if collider is HitZone and (collider as HitZone).owner_actor == _shooter:
+			global_position = hit_pos + _velocity.normalized() * 0.45
+			return
 		var mult: float = float(collider.call("get_damage_multiplier"))
 		var is_head: bool = bool(collider.call("is_head_zone"))
 		var killed: bool = bool(

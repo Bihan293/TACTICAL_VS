@@ -63,9 +63,14 @@ func refresh() -> void:
 	var data: Dictionary = _data_provider.call() as Dictionary
 	var b_tkt: int = int(data.get("blue_tickets", 0))
 	var r_tkt: int = int(data.get("red_tickets", 0))
-	_tickets_lbl.text = "BLUE %d   //   RED %d" % [b_tkt, r_tkt]
-	_fill_team(_blue_list, data.get("blue", []) as Array, Color(0.28, 0.66, 1.0))
-	_fill_team(_red_list, data.get("red", []) as Array, Color(0.95, 0.32, 0.26))
+	var blue_rows: Array = data.get("blue", []) as Array
+	var red_rows: Array = data.get("red", []) as Array
+	_tickets_lbl.text = (
+		"BLUE %d (%d)   //   RED %d (%d)"
+		% [b_tkt, blue_rows.size(), r_tkt, red_rows.size()]
+	)
+	_fill_team(_blue_list, blue_rows, Color(0.28, 0.66, 1.0))
+	_fill_team(_red_list, red_rows, Color(0.95, 0.32, 0.26))
 
 
 func _build_ui() -> void:

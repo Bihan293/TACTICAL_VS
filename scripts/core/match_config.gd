@@ -46,8 +46,8 @@ enum Quality {
 const SETTINGS_PATH: String = "user://tactical_vs_settings.cfg"
 
 var game_mode: GameMode = GameMode.CONQUEST
-var enemy_count: int = 8
-var ally_count: int = 6
+var enemy_count: int = 32
+var ally_count: int = 31
 var time_of_day: TimeOfDay = TimeOfDay.GOLDEN
 var difficulty: Difficulty = Difficulty.TACTICAL
 var role_id: RoleId = RoleId.ASSAULT
@@ -252,6 +252,17 @@ func prop_distance_scale() -> float:
 		Quality.LOW:
 			return 0.74
 	return 1.0
+
+
+func hero_bot_budget() -> int:
+	match quality:
+		Quality.POTATO:
+			return 4
+		Quality.LOW:
+			return 8
+		Quality.HIGH:
+			return 18
+	return 14
 
 
 func difficulty_damage_scale() -> float:

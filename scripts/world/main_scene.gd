@@ -375,6 +375,8 @@ func _apply_role_and_settings() -> void:
 	lighting.apply_preset(config.time_of_day, config.quality)
 	var potato: bool = config.quality == MatchConfig.Quality.POTATO
 	effects_pool.configure(potato, config.particle_scale(), smoke_registry)
+	if bot_director != null:
+		bot_director.set_hero_budget(config.hero_bot_budget())
 	var vp: Viewport = get_viewport()
 	if vp != null:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR

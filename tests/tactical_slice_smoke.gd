@@ -193,11 +193,11 @@ func _check_world_and_squad(world: Node, game_node: Node, failures: Array[String
 		failures.append("WORLD_SIZE_M expected 480.0")
 	if int(cover_reg.call("count")) < 28:
 		failures.append("too few cover points on Chernovodsk Valley")
-	if int(bot_dir.call("total_count")) != 8:
-		failures.append("expected 8 enemy bots by default")
+	if int(bot_dir.call("total_count")) != 32:
+		failures.append("expected 32 enemy bots by default (32v32)")
 	var allies: Array = bot_dir.get("allies") as Array
-	if allies.size() != 6:
-		failures.append("expected 6 friendly bots by default")
+	if allies.size() != 31:
+		failures.append("expected 31 friendly bots by default (32v32 with player)")
 	var max_p: int = int(game_node.get("MAX_POOL_PROJECTILES"))
 	if int(proj_pool.call("capacity")) != max_p:
 		failures.append("projectile pool capacity mismatch")
@@ -328,8 +328,8 @@ func _check_vfx_and_ux_upgrades(world: Node, game_node: Node, failures: Array[St
 	var markers: Dictionary = world.call("_get_hud_markers_data") as Dictionary
 	if (markers["sectors"] as Array).size() != 5:
 		failures.append("expected 5 sector HUD markers")
-	if (markers["allies"] as Array).size() != 6:
-		failures.append("expected 6 ally HUD markers")
+	if (markers["allies"] as Array).size() != 31:
+		failures.append("expected 31 ally HUD markers")
 
 	var player: Node3D = world.get("player") as Node3D
 	var before_pos: Vector3 = player.global_position
@@ -358,6 +358,27 @@ func _check_vfx_and_ux_upgrades(world: Node, game_node: Node, failures: Array[St
 	if int(sample_bot.get("unstuck_count")) != prev_u + 1:
 		failures.append("bot stuck recovery did not increment unstuck_count")
 
+	# Verify grounded prone speed == 0 (no skating) & Hero GLB LOD budget capped
+	sample_bot.set("is_prone_now", true)
+	sample_bot.set("_unstuck_timer", 0.0)
+	if float(sample_bot.call("_compute_target_speed")) > 0.05:
+		failures.append("bot prone speed must be 0 when not unstucking (no skating)")
+	sample_bot.set("is_prone_now", false)
+	sample_bot.set("is_crouching_now", true)
+	sample_bot.call("_sync_hitboxes")
+	var head_z: Node3D = sample_bot.get("_head_zone") as Node3D
+	if head_z != null and head_z.position.y > 1.2:
+		failures.append("bot crouch hitbox did not lower")
+	sample_bot.set("is_crouching_now", false)
+	sample_bot.call("_sync_hitboxes")
+	var hero_count: int = 0
+	for b_chk in (bot_dir.get("bots") as Array) + (bot_dir.get("allies") as Array):
+		var vis: Node = (b_chk as Node).get("_visual") as Node
+		if vis != null and bool(vis.get("is_hero_lod")):
+			hero_count += 1
+	if hero_count > 14:
+		failures.append("Hero GLB LOD budget exceeded BALANCED cap 14: %d" % hero_count)
+
 	# Verify Death -> automatic Deploy Map transition after 1.75s
 	var health: Node = player.get("health") as Node
 	health.call("apply_damage", 999.0, Vector3.ZERO, sample_bot)
@@ -380,23 +401,23 @@ func _check_combat_and_restart(world: Node, failures: Array[String]) -> void:
 	var killed: bool = bool(
 		first_bot.call("apply_damage", 120.0, first_bot.global_position, player, true)
 	)
-	if not killed or int(bot_dir.call("alive_count")) != 7:
-		failures.append("headshot kill did not reduce alive enemies to 7")
+	if not killed or int(bot_dir.call("alive_count")) != 31:
+		failures.append("headshot kill did not reduce alive enemies to 31")
 	var hud: Node = world.get("hud") as Node
 	var feed: Array = hud.get("_killfeed_entries") as Array
 	if feed.is_empty():
 		failures.append("killfeed did not record kill event")
 
 	var sb_data: Dictionary = world.call("_get_scoreboard_data") as Dictionary
-	if (sb_data["blue"] as Array).size() != 7 or (sb_data["red"] as Array).size() != 8:
-		failures.append("scoreboard row counts unexpected")
+	if (sb_data["blue"] as Array).size() != 32 or (sb_data["red"] as Array).size() != 32:
+		failures.append("scoreboard row counts expected 32v32")
 
 	bot_dir.call("force_respawn_bot", first_bot)
-	if int(bot_dir.call("alive_count")) != 8:
+	if int(bot_dir.call("alive_count")) != 32:
 		failures.append("bot wave respawn did not revive dead bot")
 
 	world.call("restart_match")
-	if int(bot_dir.call("alive_count")) != 8:
-		failures.append("restart did not restore 8 enemies")
+	if int(bot_dir.call("alive_count")) != 32:
+		failures.append("restart did not restore 32 enemies")
 	if int(battle.get("match_state")) != 0:
 		failures.append("restart did not reset match state")

@@ -139,14 +139,14 @@ func _cycle_mode() -> void:
 
 
 func _cycle_enemies() -> void:
-	var counts: Array[int] = [4, 6, 8, 12, 16]
+	var counts: Array[int] = [8, 12, 16, 24, 32]
 	var idx: int = counts.find(_config.enemy_count)
 	_config.enemy_count = counts[(idx + 1) % counts.size()]
 	_refresh()
 
 
 func _cycle_allies() -> void:
-	var counts: Array[int] = [0, 2, 4, 6]
+	var counts: Array[int] = [7, 11, 15, 23, 31]
 	var idx: int = counts.find(_config.ally_count)
 	_config.ally_count = counts[(idx + 1) % counts.size()]
 	_refresh()
@@ -168,8 +168,8 @@ func _refresh() -> void:
 	var map_def: Dictionary = MapConfigs.get_map()
 	_map_desc.text = str(map_def.get("desc", ""))
 	_mode_btn.text = "MODE:  %s" % _config.mode_name()
-	_enemy_btn.text = "HOSTILES:  %d" % _config.enemy_count
-	_ally_btn.text = "FRIENDLY SQUAD:  %d" % _config.ally_count
+	_enemy_btn.text = "RED TEAM (HOSTILES):  %d" % _config.enemy_count
+	_ally_btn.text = "BLUE ALLIES (+YOU = %d):  %d" % [_config.ally_count + 1, _config.ally_count]
 	_time_btn.text = "TIME OF DAY:  %s" % _config.time_name()
 	_diff_btn.text = "DIFFICULTY:  %s" % _config.difficulty_name()
 
