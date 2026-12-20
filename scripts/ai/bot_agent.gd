@@ -39,6 +39,10 @@ const MAG_SIZE: int = 24
 const RELOAD_SEC: float = 2.35
 const ASSIST_WINDOW_SEC: float = 10.0
 
+static var _shared_capsule: CapsuleShape3D
+static var _shared_head_sphere: SphereShape3D
+static var _shared_torso_box: BoxShape3D
+
 var state: State = State.PATROL
 var role: Role = Role.RIFLEMAN
 var team: Team = Team.ENEMY
@@ -108,17 +112,25 @@ var _step_accum: float = 0.0
 var _aim_pitch: float = 0.0
 var _recent_damagers: Dictionary = {}
 var _visual: SoldierVisual
+var _proxy_batch: SoldierProxyBatch
 var _col_shape: CollisionShape3D
 var _head_zone: HitZone
 var _torso_zone: HitZone
 var _hitboxes: Array[HitZone] = []
+var _ray_query: PhysicsRayQueryParameters3D
+var _self_rids: Array[RID] = []
+var _cand_nodes: Array[Node3D] = []
+var _cand_scores: PackedFloat32Array = PackedFloat32Array()
+var _cand_dsq: PackedFloat32Array = PackedFloat32Array()
+var _shot_targets: Array[Node3D] = []
 
 
 func _ready() -> void:
-	_bot_weapon_data = _make_bot_weapon()
 	_build_body()
 	_visual = SoldierVisual.new()
 	_visual.name = "SoldierVisual"
+	if _proxy_batch != null:
+		_visual.set_proxy_batch(_proxy_batch)
 	add_child(_visual)
 	_tick_timer = randf_range(0.0, Game.AI_TICK_INTERVAL)
 
@@ -127,7 +139,8 @@ func _physics_process(delta: float) -> void:
 	_life_clock += delta
 	if is_dead:
 		dead_time += delta
-		_visual.update_pose(delta, 0.0, false, false, 0.0)
+		if _visual.needs_pose_tick():
+			_visual.update_pose(delta, 0.0, false, false, 0.0)
 		return
 	suppression = maxf(0.0, suppression - delta * 0.22)
 	_stance_lock_timer = maxf(0.0, _stance_lock_timer - delta)
@@ -162,6 +175,12 @@ func configure_difficulty(dmg_scale: float, spread_scale: float, cast_shadow: bo
 	_damage_scale = dmg_scale
 	_spread_scale = spread_scale
 	_cast_shadow = cast_shadow
+
+
+func set_proxy_batch(batch: SoldierProxyBatch) -> void:
+	_proxy_batch = batch
+	if _visual != null:
+		_visual.set_proxy_batch(batch)
 
 
 func configure_identity(
@@ -464,7 +483,9 @@ func _select_best_target() -> Node3D:
 	if not (raw is Array):
 		return null
 	var range_sq: float = SIGHT_RANGE * SIGHT_RANGE
-	var candidates: Array[Dictionary] = []
+	_cand_nodes.clear()
+	_cand_scores.clear()
+	_cand_dsq.clear()
 	for item in raw:
 		if not (item is Node3D) or not is_instance_valid(item):
 			continue
@@ -479,49 +500,53 @@ func _select_best_target() -> Node3D:
 		var weight_d: float = d_sq
 		if candidate == _last_attacker and (_life_clock - _last_attacker_time) < 4.0:
 			weight_d *= 0.25
-		candidates.append({"node": candidate, "score": weight_d, "d_sq": d_sq})
-	if candidates.is_empty():
+		_cand_nodes.append(candidate)
+		_cand_scores.append(weight_d)
+		_cand_dsq.append(d_sq)
+	var cand_count: int = _cand_nodes.size()
+	if cand_count == 0:
 		return null
-	candidates.sort_custom(
-		func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) < float(b["score"])
-	)
-	var limit: int = mini(candidates.size(), 16 if _lod_tier == 0 else 8)
-	for i in range(limit):
-		var c: Node3D = candidates[i]["node"] as Node3D
-		var allow_chest: bool = _lod_tier == 0 and float(candidates[i]["d_sq"]) < 5625.0
+	var limit: int = mini(cand_count, 16 if _lod_tier == 0 else 8)
+	for _k in range(limit):
+		var best_i: int = -1
+		var best_score: float = INF
+		for i in range(cand_count):
+			var sc: float = _cand_scores[i]
+			if sc < best_score:
+				best_score = sc
+				best_i = i
+		if best_i < 0:
+			break
+		_cand_scores[best_i] = INF
+		var c: Node3D = _cand_nodes[best_i]
+		var allow_chest: bool = _lod_tier == 0 and _cand_dsq[best_i] < 5625.0
 		if _check_los_to(c, allow_chest):
 			return c
 	return null
 
 
+func _clear_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	_ray_query.from = from
+	_ray_query.to = to
+	return space.intersect_ray(_ray_query).is_empty()
+
+
 func _check_los_to(target: Node3D, chest_fallback: bool = true) -> bool:
 	var eye_h: float = 0.50 if is_prone_now else (1.02 if is_crouching_now else 1.48)
 	var eye_from: Vector3 = global_position + Vector3(0.0, eye_h, 0.0)
-	var eye_to: Vector3 = _get_aim_point(target)
+	var aim_pt: Vector3 = _get_aim_point(target)
+	var eye_to: Vector3 = aim_pt
 	if target.has_method("get_eye_position"):
 		eye_to = target.call("get_eye_position") as Vector3
 	if _smoke_registry != null and _smoke_registry.segment_blocked(eye_from, eye_to):
 		return false
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		eye_from, eye_to, Game.MASK_WORLD_BLOCKERS
-	)
-	q.collide_with_areas = false
-	q.collide_with_bodies = true
-	q.exclude = [get_rid()]
-	if space.intersect_ray(q).is_empty():
+	if _clear_ray(space, eye_from, eye_to):
 		return true
 	if not chest_fallback:
 		return false
 	var chest_from: Vector3 = global_position + Vector3(0.0, maxf(0.45, eye_h - 0.28), 0.0)
-	var chest_to: Vector3 = _get_aim_point(target)
-	var q2: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		chest_from, chest_to, Game.MASK_WORLD_BLOCKERS
-	)
-	q2.collide_with_areas = false
-	q2.collide_with_bodies = true
-	q2.exclude = [get_rid()]
-	return space.intersect_ray(q2).is_empty()
+	return _clear_ray(space, chest_from, aim_pt)
 
 
 func _compute_avoidance_dir() -> Vector3:
@@ -533,29 +558,20 @@ func _compute_avoidance_dir() -> Vector3:
 	var desired: Vector3 = to_goal.normalized()
 	var origin: Vector3 = global_position + Vector3(0.0, 0.95, 0.0)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var self_rid: Array[RID] = [get_rid()]
-
-	var fwd_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin, origin + desired * 3.8, Game.MASK_WORLD_BLOCKERS
-	)
-	fwd_q.collide_with_areas = false
-	fwd_q.exclude = self_rid
-	var fwd_blocked: bool = not space.intersect_ray(fwd_q).is_empty()
+	var fwd_blocked: bool = not _clear_ray(space, origin, origin + desired * 3.8)
 
 	if fwd_blocked and _detour_timer <= 0.0:
-		_pick_detour_side(origin, desired, space, self_rid)
+		_pick_detour_side(origin, desired, space)
 
 	var base_dir: Vector3 = desired
 	if _lod_tier < 2:
 		var rep: Vector3 = Vector3.ZERO
-		for sgn in [-1.0, 1.0]:
-			var sdir: Vector3 = desired.rotated(Vector3.UP, float(sgn) * 1.45)
-			var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-				origin, origin + sdir * 1.35, Game.MASK_WORLD_BLOCKERS
-			)
-			rq.collide_with_areas = false
-			rq.exclude = self_rid
-			var rhit: Dictionary = space.intersect_ray(rq)
+		for k in range(2):
+			var sgn: float = -1.0 if k == 0 else 1.0
+			var sdir: Vector3 = desired.rotated(Vector3.UP, sgn * 1.45)
+			_ray_query.from = origin
+			_ray_query.to = origin + sdir * 1.35
+			var rhit: Dictionary = space.intersect_ray(_ray_query)
 			if not rhit.is_empty():
 				var d: float = origin.distance_to(rhit["position"] as Vector3)
 				rep -= sdir * clampf(1.0 - d / 1.35, 0.0, 1.0)
@@ -571,40 +587,33 @@ func _compute_avoidance_dir() -> Vector3:
 		return base_dir
 
 	var s: float = _detour_side
-	var angles: Array[float] = [0.0, 0.55 * s, 1.05 * s, 1.55 * s, -0.55 * s, -1.05 * s, -1.55 * s]
-	for ang in angles:
-		var cand: Vector3 = base_dir.rotated(Vector3.UP, ang)
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			origin, origin + cand * 3.4, Game.MASK_WORLD_BLOCKERS
-		)
-		q.collide_with_areas = false
-		q.exclude = self_rid
-		if space.intersect_ray(q).is_empty():
-			return cand
+	if _clear_ray(space, origin, origin + base_dir * 3.4):
+		return base_dir
+	for side in range(2):
+		var side_sgn: float = s if side == 0 else -s
+		var mag: float = 0.55
+		while mag < 1.6:
+			var cand: Vector3 = base_dir.rotated(Vector3.UP, side_sgn * mag)
+			if _clear_ray(space, origin, origin + cand * 3.4):
+				return cand
+			mag += 0.5
 	return desired.rotated(Vector3.UP, PI * 0.65 * s)
 
 
-func _pick_detour_side(
-	origin: Vector3, desired: Vector3, space: PhysicsDirectSpaceState3D, self_rid: Array[RID]
-) -> void:
+func _pick_detour_side(origin: Vector3, desired: Vector3, space: PhysicsDirectSpaceState3D) -> void:
 	var score_l: float = 0.0
 	var score_r: float = 0.0
-	for ang in [0.85, 1.45]:
-		var ql: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			origin, origin + desired.rotated(Vector3.UP, ang) * 6.0, Game.MASK_WORLD_BLOCKERS
-		)
-		ql.collide_with_areas = false
-		ql.exclude = self_rid
-		var hl: Dictionary = space.intersect_ray(ql)
+	var ang: float = 0.85
+	for _k in range(2):
+		_ray_query.from = origin
+		_ray_query.to = origin + desired.rotated(Vector3.UP, ang) * 6.0
+		var hl: Dictionary = space.intersect_ray(_ray_query)
 		score_l += 6.0 if hl.is_empty() else origin.distance_to(hl["position"] as Vector3)
-
-		var qr: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			origin, origin + desired.rotated(Vector3.UP, -ang) * 6.0, Game.MASK_WORLD_BLOCKERS
-		)
-		qr.collide_with_areas = false
-		qr.exclude = self_rid
-		var hr: Dictionary = space.intersect_ray(qr)
+		_ray_query.from = origin
+		_ray_query.to = origin + desired.rotated(Vector3.UP, -ang) * 6.0
+		var hr: Dictionary = space.intersect_ray(_ray_query)
 		score_r += 6.0 if hr.is_empty() else origin.distance_to(hr["position"] as Vector3)
+		ang = 1.45
 	_detour_side = 1.0 if score_l >= score_r else -1.0
 	_detour_timer = 1.9
 
@@ -644,41 +653,17 @@ func _trigger_unstuck() -> void:
 	var left_v: Vector3 = fwd.rotated(Vector3.UP, PI * 0.5)
 	var right_v: Vector3 = -left_v
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var self_rid: Array[RID] = [get_rid()]
-	var ql: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin_lo, origin_lo + left_v * 5.0, Game.MASK_WORLD_BLOCKERS
-	)
-	var qr: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin_lo, origin_lo + right_v * 5.0, Game.MASK_WORLD_BLOCKERS
-	)
-	ql.collide_with_areas = false
-	qr.collide_with_areas = false
-	ql.exclude = self_rid
-	qr.exclude = self_rid
-	var open_l: bool = space.intersect_ray(ql).is_empty()
-	var open_r: bool = space.intersect_ray(qr).is_empty()
+	var open_l: bool = _clear_ray(space, origin_lo, origin_lo + left_v * 5.0)
+	var open_r: bool = _clear_ray(space, origin_lo, origin_lo + right_v * 5.0)
 	_detour_side = 1.0 if open_l else (-1.0 if open_r else -_detour_side)
 	var strafe: Vector3 = left_v * _detour_side
 	_unstuck_dir = (-fwd * 0.45 + strafe * 0.90).normalized()
 	_unstuck_timer = 1.20
 	_detour_timer = 2.2
 	# Vault ONLY if low obstacle is blocking waist while head space is clear
-	var q_lo: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin_lo, origin_lo + fwd * 1.9, Game.MASK_WORLD_BLOCKERS
-	)
-	var q_hi: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin_hi, origin_hi + fwd * 1.9, Game.MASK_WORLD_BLOCKERS
-	)
-	q_lo.collide_with_areas = false
-	q_hi.collide_with_areas = false
-	q_lo.exclude = self_rid
-	q_hi.exclude = self_rid
-	if (
-		is_on_floor()
-		and not space.intersect_ray(q_lo).is_empty()
-		and space.intersect_ray(q_hi).is_empty()
-	):
-		velocity.y = 4.6
+	if is_on_floor() and not _clear_ray(space, origin_lo, origin_lo + fwd * 1.9):
+		if _clear_ray(space, origin_hi, origin_hi + fwd * 1.9):
+			velocity.y = 4.6
 	if _stuck_streak >= 2:
 		_temp_waypoint = global_position + strafe * 14.0
 		_temp_waypoint_timer = 3.5
@@ -843,10 +828,10 @@ func _fire_at_target() -> void:
 	var proj: Projectile = _projectile_pool.acquire() as Projectile
 	if proj == null:
 		return
-	var targets: Array[Node3D] = []
+	_shot_targets.clear()
 	if _target_node != null and is_instance_valid(_target_node):
-		targets.append(_target_node)
-	proj.launch(muzzle + dir * 0.45, dir, _bot_weapon_data, true, self, targets)
+		_shot_targets.append(_target_node)
+	proj.launch(muzzle + dir * 0.45, dir, _bot_weapon_data, true, self, _shot_targets)
 	_visual.trigger_flash()
 	EventBus.weapon_fired.emit(self, muzzle, dir)
 
@@ -926,29 +911,38 @@ func _die(killer: Node3D, _hit_pos: Vector3, is_headshot: bool) -> void:
 func _build_body() -> void:
 	floor_snap_length = 0.42
 	floor_max_angle = deg_to_rad(50.0)
+	if _shared_capsule == null:
+		_shared_capsule = CapsuleShape3D.new()
+		_shared_capsule.radius = 0.34
+		_shared_capsule.height = 1.78
+		_shared_head_sphere = SphereShape3D.new()
+		_shared_head_sphere.radius = 0.22
+		_shared_torso_box = BoxShape3D.new()
+		_shared_torso_box.size = Vector3(0.54, 0.84, 0.34)
 	_col_shape = CollisionShape3D.new()
-	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.34
-	cap.height = 1.78
-	_col_shape.shape = cap
+	_col_shape.shape = _shared_capsule
 	_col_shape.position = Vector3(0.0, 0.89, 0.0)
 	add_child(_col_shape)
 
 	_head_zone = HitZone.new()
 	_head_zone.position = Vector3(0.0, 1.56, 0.0)
-	var hs: SphereShape3D = SphereShape3D.new()
-	hs.radius = 0.22
-	_head_zone.setup(self, 3.0, true, hs)
+	_head_zone.setup(self, 3.0, true, _shared_head_sphere)
 	add_child(_head_zone)
 	_hitboxes.append(_head_zone)
 
 	_torso_zone = HitZone.new()
 	_torso_zone.position = Vector3(0.0, 1.02, 0.0)
-	var ts: BoxShape3D = BoxShape3D.new()
-	ts.size = Vector3(0.54, 0.84, 0.34)
-	_torso_zone.setup(self, 1.0, false, ts)
+	_torso_zone.setup(self, 1.0, false, _shared_torso_box)
 	add_child(_torso_zone)
 	_hitboxes.append(_torso_zone)
+
+	_self_rids.append(get_rid())
+	_ray_query = PhysicsRayQueryParameters3D.create(
+		Vector3.ZERO, Vector3.ZERO, Game.MASK_WORLD_BLOCKERS
+	)
+	_ray_query.collide_with_areas = false
+	_ray_query.collide_with_bodies = true
+	_ray_query.exclude = _self_rids
 
 
 func _make_bot_weapon() -> WeaponData:

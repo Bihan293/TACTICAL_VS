@@ -222,9 +222,9 @@ func render_scale() -> float:
 		Quality.POTATO:
 			return 0.58
 		Quality.LOW:
-			return 0.78
+			return 0.72
 		Quality.BALANCED:
-			return 0.90
+			return 0.82
 	return 1.0
 
 
@@ -257,12 +257,12 @@ func prop_distance_scale() -> float:
 func hero_bot_budget() -> int:
 	match quality:
 		Quality.POTATO:
-			return 4
+			return 0
 		Quality.LOW:
-			return 8
+			return 1
 		Quality.HIGH:
-			return 18
-	return 14
+			return 8
+	return 3
 
 
 func difficulty_damage_scale() -> float:

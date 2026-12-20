@@ -21,6 +21,8 @@ var _owner_pool: ObjectPool = null
 var _audio: AudioDirector = null
 var _targets: Array[Node3D] = []
 var _near_missed: Array[Node3D] = []
+var _ray_query: PhysicsRayQueryParameters3D
+var _exclude_rids: Array[RID] = []
 var _tracer: MeshInstance3D
 var _tracer_glow: MeshInstance3D
 var _visual_offset: Vector3 = Vector3.ZERO
@@ -28,6 +30,12 @@ var _age: float = 0.0
 
 
 func _ready() -> void:
+	_ray_query = PhysicsRayQueryParameters3D.create(
+		Vector3.ZERO, Vector3.ZERO, Game.MASK_BULLET | Game.LAYER_PLAYER | Game.LAYER_ENEMY
+	)
+	_ray_query.collide_with_areas = true
+	_ray_query.collide_with_bodies = true
+	_ray_query.exclude = _exclude_rids
 	_tracer = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
 	box.size = Vector3(0.018, 0.018, 2.3)
@@ -68,15 +76,14 @@ func _physics_process(delta: float) -> void:
 	_check_near_misses(prev_pos, next_pos)
 
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		prev_pos, next_pos, Game.MASK_BULLET | Game.LAYER_PLAYER | Game.LAYER_ENEMY
-	)
-	query.collide_with_areas = true
-	query.collide_with_bodies = true
+	_ray_query.from = prev_pos
+	_ray_query.to = next_pos
+	_exclude_rids.clear()
 	if _shooter != null and is_instance_valid(_shooter):
-		query.exclude = [_shooter.get_rid()]
+		_exclude_rids.append(_shooter.get_rid())
+	_ray_query.exclude = _exclude_rids
 
-	var hit: Dictionary = space.intersect_ray(query)
+	var hit: Dictionary = space.intersect_ray(_ray_query)
 	if hit.is_empty():
 		global_position = next_pos
 		var blend: float = clampf(1.0 - _age / 0.08, 0.0, 1.0)
@@ -112,7 +119,7 @@ func launch(
 	_age = 0.0
 	_bounces = 0
 	_shooter = shooter
-	_targets = potential_targets
+	_targets.assign(potential_targets)
 	_near_missed.clear()
 	_tracer.visible = show_tracer
 	if _velocity.length_squared() > 0.1:

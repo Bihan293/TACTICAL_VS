@@ -34,7 +34,7 @@ var sector_blue: StandardMaterial3D
 var sector_red: StandardMaterial3D
 
 
-func _init(potato_mode: bool = false) -> void:
+func _init(potato_mode: bool = false, enable_normals: bool = false) -> void:
 	asphalt = _make_png_textured(
 		"res://assets/textures/environment/asphalt_albedo.png",
 		"res://assets/textures/environment/asphalt_normal.png",
@@ -43,7 +43,8 @@ func _init(potato_mode: bool = false) -> void:
 		0.0,
 		Vector3(0.22, 0.22, 0.22),
 		0.85,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	concrete = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
@@ -53,7 +54,8 @@ func _init(potato_mode: bool = false) -> void:
 		0.0,
 		Vector3(0.28, 0.28, 0.28),
 		0.95,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	concrete_dark = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
@@ -63,7 +65,8 @@ func _init(potato_mode: bool = false) -> void:
 		0.0,
 		Vector3(0.30, 0.30, 0.30),
 		1.05,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	concrete_slab = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
@@ -73,7 +76,8 @@ func _init(potato_mode: bool = false) -> void:
 		0.0,
 		Vector3(0.25, 0.25, 0.25),
 		0.80,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	metal = _make_png_textured(
 		"res://assets/textures/environment/metal_albedo.png",
@@ -83,7 +87,8 @@ func _init(potato_mode: bool = false) -> void:
 		0.70 if not potato_mode else 0.15,
 		Vector3(0.45, 0.45, 0.45),
 		0.85,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	metal_rust = _make_png_textured(
 		"res://assets/textures/environment/metal_albedo.png",
@@ -93,9 +98,12 @@ func _init(potato_mode: bool = false) -> void:
 		0.36 if not potato_mode else 0.10,
 		Vector3(0.40, 0.40, 0.40),
 		0.95,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
-	brick = _make_proc_textured(&"brick", Color.WHITE, 0.94, 0.0, 0.48, 1.1, potato_mode)
+	brick = _make_proc_textured(
+		&"brick", Color.WHITE, 0.94, 0.0, 0.48, 1.1, potato_mode, enable_normals
+	)
 	plaster_cream = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
 		"res://assets/textures/environment/concrete_normal.png",
@@ -104,7 +112,8 @@ func _init(potato_mode: bool = false) -> void:
 		0.0,
 		Vector3(0.32, 0.32, 0.32),
 		0.55,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	plaster_olive = _make_png_textured(
 		"res://assets/textures/environment/concrete_albedo.png",
@@ -114,10 +123,11 @@ func _init(potato_mode: bool = false) -> void:
 		0.0,
 		Vector3(0.32, 0.32, 0.32),
 		0.55,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	roof_tile = _make_proc_textured(
-		&"brick", Color(0.56, 0.30, 0.23), 0.90, 0.0, 0.62, 0.9, potato_mode
+		&"brick", Color(0.56, 0.30, 0.23), 0.90, 0.0, 0.62, 0.9, potato_mode, enable_normals
 	)
 	roof_metal = _make_png_textured(
 		"res://assets/textures/environment/metal_albedo.png",
@@ -127,22 +137,31 @@ func _init(potato_mode: bool = false) -> void:
 		0.42 if not potato_mode else 0.10,
 		Vector3(0.38, 0.38, 0.38),
 		0.65,
-		potato_mode
+		potato_mode,
+		enable_normals
 	)
 	floor_wood = _make_proc_textured(
-		&"wood", Color(0.76, 0.64, 0.50), 0.90, 0.0, 0.52, 0.85, potato_mode
+		&"wood", Color(0.76, 0.64, 0.50), 0.90, 0.0, 0.52, 0.85, potato_mode, enable_normals
 	)
-	sandbag = _make_proc_textured(&"sandbag", Color.WHITE, 0.96, 0.0, 0.85, 1.0, potato_mode)
-	wood = _make_proc_textured(&"wood", Color.WHITE, 0.89, 0.0, 0.68, 0.95, potato_mode)
-	dirt = _make_proc_textured(&"dirt", Color(0.92, 0.84, 0.68), 0.98, 0.0, 0.22, 0.8, potato_mode)
+	sandbag = _make_proc_textured(
+		&"sandbag", Color.WHITE, 0.96, 0.0, 0.85, 1.0, potato_mode, enable_normals
+	)
+	wood = _make_proc_textured(
+		&"wood", Color.WHITE, 0.89, 0.0, 0.68, 0.95, potato_mode, enable_normals
+	)
+	dirt = _make_proc_textured(
+		&"dirt", Color(0.92, 0.84, 0.68), 0.98, 0.0, 0.22, 0.8, potato_mode, enable_normals
+	)
 	grass_dry = _make_proc_textured(
-		&"dirt", Color(0.58, 0.64, 0.42), 0.98, 0.0, 0.18, 0.7, potato_mode
+		&"dirt", Color(0.58, 0.64, 0.42), 0.98, 0.0, 0.18, 0.7, potato_mode, enable_normals
 	)
-	terrain_vertex = _make_terrain_mat(potato_mode)
+	terrain_vertex = _make_terrain_mat(potato_mode, enable_normals)
 	foliage_vertex = _make_foliage_mat()
 	grass_tuft = _make_grass_tuft_mat()
 	bush_leaf = _make_solid(Color(0.24, 0.31, 0.17), 0.96, 0.0)
-	hazard = _make_proc_textured(&"hazard", Color.WHITE, 0.76, 0.05, 0.85, 0.55, potato_mode)
+	hazard = _make_proc_textured(
+		&"hazard", Color.WHITE, 0.76, 0.05, 0.85, 0.55, potato_mode, enable_normals
+	)
 	glass_dark = _make_solid(Color(0.10, 0.13, 0.16), 0.28, 0.25)
 	tire_rubber = _make_solid(Color(0.12, 0.12, 0.13), 0.95, 0.0)
 	road_paint = _make_solid(Color(0.82, 0.78, 0.58), 0.94, 0.0)
@@ -165,7 +184,7 @@ func sector_material_for(owner: int) -> StandardMaterial3D:
 	return sector_neutral
 
 
-func _make_terrain_mat(potato_mode: bool) -> StandardMaterial3D:
+func _make_terrain_mat(potato_mode: bool, enable_normals: bool = false) -> StandardMaterial3D:
 	var pair: Dictionary = ProceduralTextures.get_pair(&"dirt")
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
@@ -181,7 +200,7 @@ func _make_terrain_mat(potato_mode: bool) -> StandardMaterial3D:
 		if potato_mode
 		else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	)
-	if not potato_mode:
+	if not potato_mode and enable_normals:
 		mat.normal_enabled = true
 		mat.normal_texture = pair["normal"] as Texture2D
 		mat.normal_scale = 0.55
@@ -216,7 +235,8 @@ func _make_png_textured(
 	metallic: float,
 	uv_scale: Vector3,
 	normal_scale: float,
-	potato_mode: bool
+	potato_mode: bool,
+	enable_normals: bool = false
 ) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = tint
@@ -232,7 +252,7 @@ func _make_png_textured(
 	)
 	if ResourceLoader.exists(albedo_path):
 		mat.albedo_texture = load(albedo_path) as Texture2D
-	if not potato_mode and ResourceLoader.exists(normal_path):
+	if not potato_mode and enable_normals and ResourceLoader.exists(normal_path):
 		mat.normal_enabled = true
 		mat.normal_texture = load(normal_path) as Texture2D
 		mat.normal_scale = normal_scale
@@ -246,7 +266,8 @@ func _make_proc_textured(
 	metallic: float,
 	scale_val: float,
 	normal_scale: float,
-	potato_mode: bool
+	potato_mode: bool,
+	enable_normals: bool = false
 ) -> StandardMaterial3D:
 	var pair: Dictionary = ProceduralTextures.get_pair(kind)
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -262,7 +283,7 @@ func _make_proc_textured(
 		else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	)
 	mat.albedo_texture = pair["albedo"] as Texture2D
-	if not potato_mode:
+	if not potato_mode and enable_normals:
 		mat.normal_enabled = true
 		mat.normal_texture = pair["normal"] as Texture2D
 		mat.normal_scale = normal_scale

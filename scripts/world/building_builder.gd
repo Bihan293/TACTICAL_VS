@@ -13,6 +13,8 @@ var _parent: Node3D
 var _mats: SurfaceMaterials
 var _shadows_on: bool = true
 var _dist_scale: float = 1.0
+var _batches: Dictionary = {}
+var _collider_bodies: Dictionary = {}
 
 
 func setup(
@@ -22,6 +24,43 @@ func setup(
 	_mats = mats
 	_shadows_on = shadows_on
 	_dist_scale = clampf(dist_scale, 0.5, 1.0)
+	_batches.clear()
+	_collider_bodies.clear()
+
+
+func commit() -> void:
+	if _parent == null:
+		return
+	var unit_box: BoxMesh = BoxMesh.new()
+	unit_box.size = Vector3.ONE
+	var batch_idx: int = 0
+	for key in _batches.keys():
+		var entry: Dictionary = _batches[key] as Dictionary
+		var xforms: Array = entry["transforms"] as Array
+		if xforms.is_empty():
+			continue
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = unit_box
+		mm.instance_count = xforms.size()
+		for i in range(xforms.size()):
+			mm.set_instance_transform(i, xforms[i] as Transform3D)
+		var inst: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		inst.name = "BuildingBatch_%d" % batch_idx
+		batch_idx += 1
+		inst.multimesh = mm
+		inst.material_override = entry["mat"] as Material
+		inst.layers = Game.RENDER_WORLD
+		inst.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if bool(entry["shadow"])
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		if _dist_scale < 0.7:
+			inst.visibility_range_end = 280.0 * _dist_scale
+		_parent.add_child(inst)
+	_batches.clear()
+	_collider_bodies.clear()
 
 
 func add_house_2f(
@@ -645,19 +684,8 @@ func _add_stair_ramp(
 	var center: Vector3 = (start_pos + end_pos) * 0.5 - up * (thick * 0.5)
 
 	# Smooth invisible sloped physics ramp for effortless walking by players & bots
-	var body: StaticBody3D = StaticBody3D.new()
-	body.position = center
-	body.basis = Basis(right, up, -fwd)
-	body.collision_layer = Game.LAYER_WORLD_STATIC
-	body.collision_mask = 0
-	body.set_meta(&"surface", Game.SURFACE_WOOD)
-	body.set_meta(&"penetrable", false)
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var box: BoxShape3D = BoxShape3D.new()
-	box.size = Vector3(width, thick, slope_len)
-	col.shape = box
-	body.add_child(col)
-	parent.add_child(body)
+	var ramp_xf: Transform3D = Transform3D(Basis(right, up, -fwd), center)
+	_queue_collider_xf(parent, ramp_xf, Vector3(width, thick, slope_len), Game.SURFACE_WOOD)
 
 	# Visible wooden/metal step treads over the smooth ramp
 	var depth: float = Vector2(delta.x, delta.z).length() / float(treads) + 0.08
@@ -666,16 +694,7 @@ func _add_stair_ramp(
 	for i in range(treads):
 		var t: float = (float(i) + 0.5) / float(treads)
 		var tp: Vector3 = start_pos.lerp(end_pos, t) - Vector3(0.0, rise * 0.5, 0.0)
-		var tread: MeshInstance3D = MeshInstance3D.new()
-		var bm: BoxMesh = BoxMesh.new()
-		bm.size = Vector3(width, rise, depth)
-		tread.mesh = bm
-		tread.position = tp
-		tread.rotation = Vector3(0.0, yaw, 0.0)
-		tread.material_override = mat
-		tread.layers = Game.RENDER_WORLD
-		tread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(tread)
+		_queue_visual(parent, tp, Vector3(width, rise, depth), Vector3(0.0, yaw, 0.0), mat, false)
 
 
 func _add_pitched_roof(
@@ -713,69 +732,84 @@ func _add_pitched_roof(
 func _solid_seg(
 	parent: Node3D, pos: Vector3, size: Vector3, mat: StandardMaterial3D, surface: StringName
 ) -> void:
-	var body: StaticBody3D = StaticBody3D.new()
-	body.position = pos
-	body.collision_layer = Game.LAYER_WORLD_STATIC
-	body.collision_mask = 0
-	body.set_meta(&"surface", surface)
-	body.set_meta(&"penetrable", false)
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var box: BoxShape3D = BoxShape3D.new()
-	box.size = size
-	col.shape = box
-	body.add_child(col)
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.layers = Game.RENDER_WORLD
-	mi.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if _shadows_on
-		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
-	mi.visibility_range_end = 280.0 * _dist_scale if _dist_scale < 0.7 else 0.0
-	body.add_child(mi)
-	parent.add_child(body)
+	_queue_visual(parent, pos, size, Vector3.ZERO, mat, true)
+	_queue_collider(parent, pos, size, Vector3.ZERO, surface)
 
 
 func _solid_seg_rot(
-	parent: Node3D, pos: Vector3, size: Vector3, rot_rad: Vector3, mat: StandardMaterial3D
+	parent: Node3D,
+	pos: Vector3,
+	size: Vector3,
+	rot_rad: Vector3,
+	mat: StandardMaterial3D,
+	surface: StringName = Game.SURFACE_CONCRETE,
+	cast_shadow: bool = true
 ) -> void:
-	var body: StaticBody3D = StaticBody3D.new()
-	body.position = pos
-	body.rotation = rot_rad
-	body.collision_layer = Game.LAYER_WORLD_STATIC
-	body.collision_mask = 0
-	body.set_meta(&"surface", Game.SURFACE_CONCRETE)
-	body.set_meta(&"penetrable", false)
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var box: BoxShape3D = BoxShape3D.new()
-	box.size = size
-	col.shape = box
-	body.add_child(col)
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.layers = Game.RENDER_WORLD
-	mi.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if _shadows_on
-		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
-	body.add_child(mi)
-	parent.add_child(body)
+	_queue_visual(parent, pos, size, rot_rad, mat, cast_shadow)
+	_queue_collider(parent, pos, size, rot_rad, surface)
 
 
 func _box(
 	parent: Node3D, pos: Vector3, size: Vector3, mat: StandardMaterial3D, cast_shadow: bool
 ) -> void:
-	_solid_seg_rot(parent, pos, size, Vector3.ZERO, mat)
-	if not cast_shadow:
-		var last: Node = parent.get_child(parent.get_child_count() - 1)
-		for ch in last.get_children():
-			if ch is MeshInstance3D:
-				(ch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_solid_seg_rot(parent, pos, size, Vector3.ZERO, mat, Game.SURFACE_CONCRETE, cast_shadow)
+
+
+func _queue_visual(
+	parent: Node3D,
+	pos: Vector3,
+	size: Vector3,
+	rot_rad: Vector3,
+	mat: StandardMaterial3D,
+	cast_shadow: bool
+) -> void:
+	var local_xf: Transform3D = Transform3D(Basis.from_euler(rot_rad), pos)
+	var shadow_eff: bool = _shadows_on and cast_shadow
+	var key: String = "%d:%d" % [mat.get_instance_id(), 1 if shadow_eff else 0]
+	var entry: Dictionary
+	if _batches.has(key):
+		entry = _batches[key] as Dictionary
+	else:
+		entry = {"mat": mat, "shadow": shadow_eff, "transforms": []}
+		_batches[key] = entry
+	var xforms: Array = entry["transforms"] as Array
+	var world_in_parent: Transform3D = parent.transform * local_xf
+	xforms.append(world_in_parent * Transform3D(Basis.from_scale(size), Vector3.ZERO))
+
+
+func _queue_collider(
+	parent: Node3D, pos: Vector3, size: Vector3, rot_rad: Vector3, surface: StringName
+) -> void:
+	_queue_collider_xf(parent, Transform3D(Basis.from_euler(rot_rad), pos), size, surface)
+
+
+func _queue_collider_xf(
+	parent: Node3D, local_xf: Transform3D, size: Vector3, surface: StringName
+) -> void:
+	if parent == null:
+		return
+	var root_id: int = parent.get_instance_id()
+	var per_root: Dictionary
+	if _collider_bodies.has(root_id):
+		per_root = _collider_bodies[root_id] as Dictionary
+	else:
+		per_root = {}
+		_collider_bodies[root_id] = per_root
+	var body: StaticBody3D
+	if per_root.has(surface):
+		body = per_root[surface] as StaticBody3D
+	else:
+		body = StaticBody3D.new()
+		body.name = "Static_%s" % str(surface)
+		body.collision_layer = Game.LAYER_WORLD_STATIC
+		body.collision_mask = 0
+		body.set_meta(&"surface", surface)
+		body.set_meta(&"penetrable", false)
+		parent.add_child(body)
+		per_root[surface] = body
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = size
+	col.shape = box
+	col.transform = local_xf
+	body.add_child(col)

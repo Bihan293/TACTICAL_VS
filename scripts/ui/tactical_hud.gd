@@ -6,6 +6,9 @@ extends CanvasLayer
 ## fading killfeed, 3-tier hitmarker + reload arc, low-HP pulse, in-match
 ## Settings drawer (with Potato Mode), TAB ScoreboardPanel and TouchControls.
 
+const COMPASS_ANGLES: Array[float] = [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]
+const COMPASS_LABELS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
 var touch_controls: TouchControls
 var scoreboard: ScoreboardPanel
 
@@ -71,6 +74,7 @@ var _spread_px: float = 12.0
 var _last_stance: int = -1
 var _last_hp_ratio: float = 1.0
 var _pulse_clock: float = 0.0
+var _marker_redraw_timer: float = 0.0
 var _killfeed_entries: Array[Dictionary] = []
 var _font: Font
 
@@ -129,9 +133,13 @@ func _process(delta: float) -> void:
 			_stance_label.text = "PRONE" if st_i == 2 else ("CROUCH" if st_i == 1 else "STAND")
 		_sprint_badge.visible = _player.is_sprinting_now
 	_vignette.color = Color(0.02, 0.02, 0.03, _suppression * 0.56)
-	_markers_layer.queue_redraw()
-	_crosshair.queue_redraw()
-	_compass.queue_redraw()
+	if visible:
+		_marker_redraw_timer -= delta
+		if _marker_redraw_timer <= 0.0:
+			_marker_redraw_timer = 0.10
+			_markers_layer.queue_redraw()
+		_crosshair.queue_redraw()
+		_compass.queue_redraw()
 
 
 func setup(
@@ -339,13 +347,11 @@ func _draw_crosshair() -> void:
 	_crosshair.draw_line(c + Vector2(g, 0), c + Vector2(g + l, 0), col, 2.0)
 	_crosshair.draw_line(c + Vector2(0, -g - l), c + Vector2(0, -g), col, 2.0)
 	_crosshair.draw_line(c + Vector2(0, g), c + Vector2(0, g + l), col, 2.0)
-	if _weapons != null:
-		var rld: Dictionary = _weapons.get_reload_state()
-		if bool(rld.get("active", false)):
-			var prog: float = float(rld.get("progress", 0.0))
-			_crosshair.draw_arc(
-				c, 22.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 24, Color(1.0, 0.82, 0.28, 0.92), 2.8
-			)
+	if _weapons != null and _weapons.is_reloading():
+		var prog: float = _weapons.get_reload_progress()
+		_crosshair.draw_arc(
+			c, 22.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 24, Color(1.0, 0.82, 0.28, 0.92), 2.8
+		)
 	if _hitmarker_timer > 0.0:
 		var hc: Color = Color(1.0, 1.0, 1.0, 0.94)
 		var out_r: float = 15.0
@@ -374,11 +380,8 @@ func _draw_compass() -> void:
 	var yaw_deg: float = 0.0
 	if _player != null:
 		yaw_deg = fposmod(rad_to_deg(-_player.rotation.y), 360.0)
-	var cardinals: Dictionary = {
-		0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"
-	}
-	for deg_key in cardinals.keys():
-		var diff: float = wrapf(float(deg_key) - yaw_deg, -180.0, 180.0)
+	for i in range(COMPASS_ANGLES.size()):
+		var diff: float = wrapf(COMPASS_ANGLES[i] - yaw_deg, -180.0, 180.0)
 		if absf(diff) > 75.0:
 			continue
 		var px: float = w * 0.5 + (diff / 75.0) * (w * 0.48)
@@ -386,7 +389,7 @@ func _draw_compass() -> void:
 		_compass.draw_line(Vector2(px, h - 5), Vector2(px, h - 1), tick_col, 1.5)
 		if _font != null:
 			var c_col: Color = Color(0.98, 0.94, 0.82, 0.92)
-			_draw_centered_str(_compass, Vector2(px, 15), str(cardinals[deg_key]), 12, c_col)
+			_draw_centered_str(_compass, Vector2(px, 15), COMPASS_LABELS[i], 12, c_col)
 	_compass.draw_line(Vector2(w * 0.5, 0), Vector2(w * 0.5, 5), Color(1.0, 0.78, 0.28, 0.95), 2.5)
 
 

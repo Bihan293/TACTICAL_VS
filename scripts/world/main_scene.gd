@@ -98,7 +98,6 @@ func _ready() -> void:
 
 	_build_cameras()
 	_current_map_def = world_builder.build_map(cover_registry, config.quality)
-	lighting.apply_preset(config.time_of_day, config.quality)
 
 	weapon_system.setup(
 		player.camera_rig.camera, projectile_pool, effects_pool, _get_combat_targets
@@ -464,12 +463,11 @@ func _get_scoreboard_data() -> Dictionary:
 
 func _get_hud_markers_data() -> Dictionary:
 	var sector_list: Array[Dictionary] = []
+	var ally_list: Array[Vector3] = []
 	if battle_director != null:
-		for s in battle_director.sectors:
-			sector_list.append(s)
-	var ally_list: Array = []
+		sector_list = battle_director.sectors
 	if bot_director != null:
-		ally_list = bot_director.get_all_positions()["allies"] as Array
+		ally_list = bot_director.get_ally_positions()
 	return {"sectors": sector_list, "allies": ally_list}
 
 
@@ -484,6 +482,7 @@ func _get_combat_targets() -> Array[Node3D]:
 
 
 func _get_blast_targets() -> Array[Node3D]:
-	var result: Array[Node3D] = bot_director.get_alive_targets()
+	var result: Array[Node3D] = []
+	result.assign(bot_director.get_alive_targets())
 	result.append(player)
 	return result
