@@ -95,7 +95,8 @@ var _projectile_pool: ObjectPool
 var _smoke_registry: SmokeRegistry
 var _spawn_system: SpawnSystem
 var _map_def: Dictionary = {}
-var _hero_budget: int = 14
+var _hero_budget: int = 3
+var _proxy_batch: SoldierProxyBatch
 var _sector_states_provider: Callable
 var _can_respawn_provider: Callable
 var _callout_cooldown: float = 0.0
@@ -109,12 +110,16 @@ var _cached_blue_targets: Array[Node3D] = []
 var _cached_red_targets: Array[Node3D] = []
 var _ally_grid: Dictionary = {}
 var _enemy_grid: Dictionary = {}
+var _cached_ally_positions: Array[Vector3] = []
+var _lod_bots: Array[BotAgent] = []
+var _lod_dists: PackedFloat32Array = PackedFloat32Array()
+var _objective_blue_targets: Array[Vector3] = []
+var _objective_red_targets: Array[Vector3] = []
 
 
 func _process(delta: float) -> void:
 	_callout_cooldown = maxf(0.0, _callout_cooldown - delta)
 	_kill_radio_cooldown = maxf(0.0, _kill_radio_cooldown - delta)
-	_rebuild_target_caches()
 
 	_grid_timer += delta
 	if _grid_timer >= 0.20:
@@ -159,6 +164,9 @@ func setup(
 	var dmg_scale: float = config.difficulty_damage_scale()
 	var spread_scale: float = config.difficulty_spread_scale()
 	var total_bots: int = maxi(1, config.enemy_count + config.ally_count)
+	_proxy_batch = SoldierProxyBatch.new(total_bots)
+	_proxy_batch.name = "SoldierProxyBatch"
+	add_child(_proxy_batch)
 	var pools: Dictionary = map_def.get("spawn_pools", {}) as Dictionary
 	var red_pool: Array = pools.get("red_hq", []) as Array
 	var blue_pool: Array = pools.get("blue_hq", []) as Array
@@ -169,6 +177,7 @@ func setup(
 		var bot: BotAgent = BotAgent.new()
 		bot.name = "EnemyBot_%d" % i
 		bot.configure_difficulty(dmg_scale, spread_scale, use_shadows)
+		bot.set_proxy_batch(_proxy_batch)
 		add_child(bot)
 		var slot: float = float(i) * (Game.AI_TICK_INTERVAL / float(total_bots))
 		bot.configure_identity(
@@ -192,6 +201,7 @@ func setup(
 		var ally: BotAgent = BotAgent.new()
 		ally.name = "AllyBot_%d" % j
 		ally.configure_difficulty(1.0, 1.0, use_shadows)
+		ally.set_proxy_batch(_proxy_batch)
 		add_child(ally)
 		var slot_a: float = (
 			float(config.enemy_count + j) * (Game.AI_TICK_INTERVAL / float(total_bots))
@@ -211,7 +221,6 @@ func setup(
 		)
 		allies.append(ally)
 
-	_rebuild_target_caches()
 	_rebuild_spatial_grids()
 	_refresh_hero_lod_and_ai_tiers()
 
@@ -222,7 +231,7 @@ func setup(
 
 
 func set_hero_budget(budget: int) -> void:
-	_hero_budget = maxi(2, budget)
+	_hero_budget = maxi(0, budget)
 	_refresh_hero_lod_and_ai_tiers()
 
 
@@ -296,6 +305,14 @@ func get_all_positions() -> Dictionary:
 	return {"enemies": enemy_pos, "allies": ally_pos}
 
 
+func get_ally_positions() -> Array[Vector3]:
+	_cached_ally_positions.clear()
+	for a in allies:
+		if is_instance_valid(a) and not a.is_dead:
+			_cached_ally_positions.append(a.global_position)
+	return _cached_ally_positions
+
+
 func get_scoreboard_rows(player_row: Dictionary) -> Dictionary:
 	var blue: Array[Dictionary] = [player_row]
 	var red: Array[Dictionary] = []
@@ -344,15 +361,29 @@ func _cell_key(pos: Vector3) -> Vector2i:
 	return Vector2i(int(floor(pos.x / GRID_CELL_SIZE)), int(floor(pos.z / GRID_CELL_SIZE)))
 
 
+func _insert_lod_candidate(bot: BotAgent, d_sq: float) -> void:
+	var count: int = _lod_bots.size()
+	_lod_bots.append(bot)
+	_lod_dists.append(d_sq)
+	var i: int = count
+	while i > 0 and _lod_dists[i - 1] > d_sq:
+		_lod_bots[i] = _lod_bots[i - 1]
+		_lod_dists[i] = _lod_dists[i - 1]
+		i -= 1
+	_lod_bots[i] = bot
+	_lod_dists[i] = d_sq
+
+
 func _refresh_hero_lod_and_ai_tiers() -> void:
 	var cam_pos: Vector3 = _player_ref.global_position if _player_ref != null else Vector3.ZERO
-	var ranked: Array[Dictionary] = []
+	_lod_bots.clear()
+	_lod_dists.clear()
 	for bot in bots:
 		if is_instance_valid(bot):
 			var d_sq: float = cam_pos.distance_squared_to(bot.global_position)
 			bot.set_ai_lod_dist(d_sq)
 			if not bot.is_dead:
-				ranked.append({"bot": bot, "d_sq": d_sq})
+				_insert_lod_candidate(bot, d_sq)
 			else:
 				bot.set_hero_lod(false)
 	for ally in allies:
@@ -360,16 +391,14 @@ func _refresh_hero_lod_and_ai_tiers() -> void:
 			var ad_sq: float = cam_pos.distance_squared_to(ally.global_position)
 			ally.set_ai_lod_dist(ad_sq)
 			if not ally.is_dead:
-				ranked.append({"bot": ally, "d_sq": ad_sq})
+				_insert_lod_candidate(ally, ad_sq)
 			else:
 				ally.set_hero_lod(false)
-	ranked.sort_custom(
-		func(a: Dictionary, b: Dictionary) -> bool: return float(a["d_sq"]) < float(b["d_sq"])
-	)
-	for idx in range(ranked.size()):
-		var b_ref: BotAgent = ranked[idx]["bot"] as BotAgent
-		var within_dist: bool = float(ranked[idx]["d_sq"]) < 9025.0
+	for idx in range(_lod_bots.size()):
+		var b_ref: BotAgent = _lod_bots[idx]
+		var within_dist: bool = _lod_dists[idx] < 9025.0
 		b_ref.set_hero_lod(idx < _hero_budget and within_dist)
+	_rebuild_target_caches()
 
 
 func _row_for_bot(bot: BotAgent) -> Dictionary:
@@ -445,36 +474,38 @@ func _respawn_single_bot(bot: BotAgent) -> Vector3:
 		var pos: Vector3 = pick["pos"] as Vector3
 		var yaw: float = float(pick["yaw"])
 		bot.respawn_at(pos, yaw)
+		_rebuild_target_caches()
 		return pos
 	bot.reset_bot(false)
+	_rebuild_target_caches()
 	return bot.global_position
 
 
 func _refresh_squad_objectives() -> void:
 	if _cached_sectors.is_empty():
 		return
-	var blue_targets: Array[Vector3] = []
-	var red_targets: Array[Vector3] = []
+	_objective_blue_targets.clear()
+	_objective_red_targets.clear()
 	for s in _cached_sectors:
 		var owner: int = int(s.get("owner", Game.SectorOwner.NEUTRAL))
 		var contested: bool = bool(s.get("contested", false))
 		var pos: Vector3 = s["pos"] as Vector3
 		if owner != Game.SectorOwner.BLUE or contested:
-			blue_targets.append(pos)
+			_objective_blue_targets.append(pos)
 		if owner != Game.SectorOwner.RED or contested:
-			red_targets.append(pos)
+			_objective_red_targets.append(pos)
 	var mid_idx: int = mini(1, _cached_sectors.size() - 1)
 	var fallback_pt: Vector3 = _cached_sectors[mid_idx]["pos"] as Vector3
-	if blue_targets.is_empty():
-		blue_targets.append(fallback_pt)
-	if red_targets.is_empty():
-		red_targets.append(fallback_pt)
+	if _objective_blue_targets.is_empty():
+		_objective_blue_targets.append(fallback_pt)
+	if _objective_red_targets.is_empty():
+		_objective_red_targets.append(fallback_pt)
 	# Spread 4-bot fireteams organically across all 5 valley sectors
 	for i in range(allies.size()):
 		var ally: BotAgent = allies[i]
 		if is_instance_valid(ally):
 			var sq: int = i / 4
-			var base_p: Vector3 = blue_targets[sq % blue_targets.size()]
+			var base_p: Vector3 = _objective_blue_targets[sq % _objective_blue_targets.size()]
 			var ang: float = float(i) * 1.9 + float(sq) * 0.6
 			var rad: float = 5.5 + float(i % 4) * 2.2
 			ally.set_objective_goal(base_p + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad))
@@ -482,7 +513,7 @@ func _refresh_squad_objectives() -> void:
 		var enemy: BotAgent = bots[j]
 		if is_instance_valid(enemy):
 			var esq: int = j / 4
-			var ebase: Vector3 = red_targets[esq % red_targets.size()]
+			var ebase: Vector3 = _objective_red_targets[esq % _objective_red_targets.size()]
 			var eang: float = float(j) * 1.9 + 0.8 + float(esq) * 0.6
 			var erad: float = 5.5 + float(j % 4) * 2.2
 			enemy.set_objective_goal(ebase + Vector3(cos(eang) * erad, 0.0, sin(eang) * erad))
@@ -498,6 +529,12 @@ func _clear_all() -> void:
 	_cached_red_targets.clear()
 	_ally_grid.clear()
 	_enemy_grid.clear()
+	_cached_ally_positions.clear()
+	_lod_bots.clear()
+	_lod_dists.clear()
+	_objective_blue_targets.clear()
+	_objective_red_targets.clear()
+	_proxy_batch = null
 
 
 func _fallback_pool_entry(
@@ -540,8 +577,8 @@ func _compute_peer_separation(asking: BotAgent) -> Vector3:
 	var push: Vector3 = Vector3.ZERO
 	var my_pos: Vector3 = asking.global_position
 	var checked: int = 0
-	for ox in [-1, 0, 1]:
-		for oz in [-1, 0, 1]:
+	for ox in range(-1, 2):
+		for oz in range(-1, 2):
 			var key: Vector2i = Vector2i(ck.x + ox, ck.y + oz)
 			if not grid.has(key):
 				continue
@@ -574,6 +611,7 @@ func _on_noise_emitted(pos: Vector3, loudness: float, source: Node3D) -> void:
 
 
 func _on_actor_died(actor: Node3D, _killer: Node3D) -> void:
+	_rebuild_target_caches()
 	if actor == null or _kill_radio_cooldown > 0.0:
 		return
 	_kill_radio_cooldown = 4.5

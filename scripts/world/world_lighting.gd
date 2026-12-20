@@ -6,6 +6,9 @@ extends Node3D
 
 var _sun: DirectionalLight3D
 var _world_env: WorldEnvironment
+var _sky_mat: ProceduralSkyMaterial
+var _env: Environment
+var _sky: Sky
 
 
 func _ready() -> void:
@@ -24,9 +27,16 @@ func _ready() -> void:
 func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> void:
 	if _sun == null or _world_env == null:
 		return
+	if _env == null:
+		_sky_mat = ProceduralSkyMaterial.new()
+		_env = Environment.new()
+		_sky = Sky.new()
+		_sky.sky_material = _sky_mat
+		_env.sky = _sky
+		_world_env.environment = _env
 	var potato: bool = quality == MatchConfig.Quality.POTATO
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	var env: Environment = Environment.new()
+	var sky_mat: ProceduralSkyMaterial = _sky_mat
+	var env: Environment = _env
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = (Environment.TONE_MAPPER_LINEAR if potato else Environment.TONE_MAPPER_ACES)
@@ -69,11 +79,7 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 			env.fog_density = 0.0032
 			env.tonemap_exposure = 1.05
 
-	var sky: Sky = Sky.new()
-	sky.sky_material = sky_mat
-	env.sky = sky
 	env.fog_sky_affect = 0.0 if potato else 0.32
-	_world_env.environment = env
 
 	_sun.shadow_enabled = (
 		quality == MatchConfig.Quality.BALANCED or quality == MatchConfig.Quality.HIGH
@@ -83,5 +89,5 @@ func apply_preset(tod: MatchConfig.TimeOfDay, quality: MatchConfig.Quality) -> v
 		if quality != MatchConfig.Quality.HIGH
 		else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	)
-	var sdist: float = 105.0 if quality == MatchConfig.Quality.BALANCED else 185.0
+	var sdist: float = 60.0 if quality == MatchConfig.Quality.BALANCED else 140.0
 	_sun.directional_shadow_max_distance = sdist

@@ -9,6 +9,8 @@ var _parent: Node3D
 var _mats: SurfaceMaterials
 var _shadows_on: bool = true
 var _dist_scale: float = 1.0
+var _glb_parts_cache: Dictionary = {}
+var _prop_batches: Dictionary = {}
 
 
 func setup(
@@ -18,6 +20,45 @@ func setup(
 	_mats = mats
 	_shadows_on = shadows_on
 	_dist_scale = clampf(dist_scale, 0.4, 1.0)
+	_glb_parts_cache.clear()
+	_prop_batches.clear()
+
+
+func commit() -> void:
+	if _parent == null:
+		return
+	var batch_idx: int = 0
+	for key in _prop_batches.keys():
+		var batch: Dictionary = _prop_batches[key] as Dictionary
+		var xforms: Array = batch["transforms"] as Array
+		if xforms.is_empty():
+			continue
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = batch["mesh"] as Mesh
+		mm.instance_count = xforms.size()
+		for i in range(xforms.size()):
+			mm.set_instance_transform(i, xforms[i] as Transform3D)
+		var inst: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		inst.name = "PropBatch_%d" % batch_idx
+		batch_idx += 1
+		inst.multimesh = mm
+		inst.layers = Game.RENDER_WORLD
+		inst.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if bool(batch["shadow"])
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		var over: Variant = batch["material_override"]
+		if over != null:
+			inst.material_override = over as Material
+		var vis: float = float(batch["vis_end"])
+		if vis > 0.0:
+			inst.visibility_range_end = vis
+			inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_parent.add_child(inst)
+	_prop_batches.clear()
+	_glb_parts_cache.clear()
 
 
 func add_solid_box(
@@ -122,10 +163,36 @@ func add_glb_prop(
 	body.set_meta(&"penetrable", false)
 
 	var scaled_vis: float = vis_end * _dist_scale if vis_end > 0.0 else 0.0
-	var model: Node3D = AssetLibrary.instantiate_model(
-		glb_path, Game.RENDER_WORLD, cast_shadow and _shadows_on, 180.0, scaled_vis
-	)
-	body.add_child(model)
+	var shadow_eff: bool = cast_shadow and _shadows_on
+	var parts: Array[Dictionary] = _get_glb_parts(glb_path)
+	if not parts.is_empty():
+		var body_xf: Transform3D = Transform3D(
+			Basis.from_euler(Vector3(0.0, deg_to_rad(rot_y_deg), 0.0)), pos
+		)
+		for part_idx in range(parts.size()):
+			var part: Dictionary = parts[part_idx] as Dictionary
+			var key: String = (
+				"%s|%d|%d|%.1f" % [glb_path, part_idx, 1 if shadow_eff else 0, scaled_vis]
+			)
+			var batch: Dictionary
+			if _prop_batches.has(key):
+				batch = _prop_batches[key] as Dictionary
+			else:
+				batch = {
+					"mesh": part["mesh"],
+					"material_override": part["material_override"],
+					"shadow": shadow_eff,
+					"vis_end": scaled_vis,
+					"transforms": [],
+				}
+				_prop_batches[key] = batch
+			var xforms: Array = batch["transforms"] as Array
+			xforms.append(body_xf * (part["xform"] as Transform3D))
+	else:
+		var model: Node3D = AssetLibrary.instantiate_model(
+			glb_path, Game.RENDER_WORLD, shadow_eff, 180.0, scaled_vis
+		)
+		body.add_child(model)
 
 	if col_size.x > 0.01 and col_size.y > 0.01 and col_size.z > 0.01:
 		var col: CollisionShape3D = CollisionShape3D.new()
@@ -137,6 +204,35 @@ func add_glb_prop(
 
 	_parent.add_child(body)
 	return body
+
+
+func _get_glb_parts(glb_path: String) -> Array[Dictionary]:
+	if _glb_parts_cache.has(glb_path):
+		var cached: Array[Dictionary] = _glb_parts_cache[glb_path]
+		return cached
+	var parts: Array[Dictionary] = []
+	var packed: PackedScene = AssetLibrary.get_scene(glb_path)
+	if packed != null:
+		var template: Node3D = packed.instantiate() as Node3D
+		if template != null:
+			template.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+			_collect_mesh_parts(template, Transform3D.IDENTITY, parts)
+			template.free()
+	_glb_parts_cache[glb_path] = parts
+	return parts
+
+
+func _collect_mesh_parts(node: Node, parent_xf: Transform3D, parts: Array[Dictionary]) -> void:
+	var local_xf: Transform3D = Transform3D.IDENTITY
+	if node is Node3D:
+		local_xf = (node as Node3D).transform
+	var xf: Transform3D = parent_xf * local_xf
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			parts.append({"mesh": mi.mesh, "xform": xf, "material_override": mi.material_override})
+	for child in node.get_children():
+		_collect_mesh_parts(child, xf, parts)
 
 
 func add_house(node_name: String, kind: String, pos: Vector3, rot_y_deg: float) -> void:

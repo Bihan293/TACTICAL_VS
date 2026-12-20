@@ -33,7 +33,7 @@ func build_map(
 	var dist_scale: float = (
 		0.52 if potato else (0.76 if quality == MatchConfig.Quality.LOW else 1.0)
 	)
-	_mats = SurfaceMaterials.new(potato)
+	_mats = SurfaceMaterials.new(potato, quality == MatchConfig.Quality.HIGH)
 	_props = PropBuilder.new()
 	_props.setup(self, _mats, shadows_on, dist_scale)
 	_buildings = BuildingBuilder.new()
@@ -54,6 +54,8 @@ func build_map(
 	_build_red_hq()
 	_build_vehicle_pads()
 	_build_checkpoints()
+	_buildings.commit()
+	_props.commit()
 	_foliage.build_forests_and_grass(potato)
 	_build_sector_beacons()
 	_register_cover_points()

@@ -24,6 +24,7 @@ var _base_fov: float = 74.0
 var _projectile_pool: ObjectPool = null
 var _effects: EffectsPool = null
 var _targets_provider: Callable
+var _shot_targets: Array[Node3D] = []
 
 
 func setup(
@@ -146,11 +147,19 @@ func get_current_weapon() -> WeaponData:
 
 
 func get_reload_state() -> Dictionary:
-	var prog: float = 0.0
+	var prog: float = get_reload_progress()
+	return {"active": _is_reloading, "progress": prog}
+
+
+func is_reloading() -> bool:
+	return _is_reloading
+
+
+func get_reload_progress() -> float:
 	if _is_reloading and not _weapons.is_empty():
 		var dur: float = maxf(_weapons[_current_index].reload_time, 0.1)
-		prog = clampf(1.0 - _reload_timer / dur, 0.0, 1.0)
-	return {"active": _is_reloading, "progress": prog}
+		return clampf(1.0 - _reload_timer / dur, 0.0, 1.0)
+	return 0.0
 
 
 func equip_weapon(index: int) -> void:
@@ -221,13 +230,13 @@ func _try_fire(player: PlayerController) -> void:
 	var show_tracer: bool = (_shot_counter % maxi(1, data.tracer_every)) == 0
 	var proj: Projectile = _projectile_pool.acquire() as Projectile
 	if proj != null:
-		var targets: Array[Node3D] = []
+		_shot_targets.clear()
 		var raw_targets: Variant = _targets_provider.call()
 		if raw_targets is Array:
 			for item in raw_targets:
 				if item is Node3D:
-					targets.append(item as Node3D)
-		proj.launch(shot_origin, dir, data, show_tracer, player, targets, muzzle_pos)
+					_shot_targets.append(item as Node3D)
+		proj.launch(shot_origin, dir, data, show_tracer, player, _shot_targets, muzzle_pos)
 
 	if _effects != null:
 		_effects.spawn_muzzle_flash(muzzle_pos, 0.85 if data.is_pistol else 1.25)
